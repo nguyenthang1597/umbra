@@ -31,6 +31,8 @@ export interface Scm {
     checkRunId: number,
     run: CheckRun,
   ) => Promise<void>;
+  /** Short-lived read-only token scoped to one repository for cloning. */
+  createCloneToken?: (repository: Repository) => Promise<string>;
 }
 
 export const fullNameOf = (repoUrl: string) =>

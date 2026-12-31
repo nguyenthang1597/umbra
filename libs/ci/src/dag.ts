@@ -24,7 +24,7 @@ const isFinished = (status: JobStatus) =>
   status === "SUCCEEDED" || UNSUCCESSFUL.has(status);
 
 const rollup = (statuses: JobStatus[]): PipelineStatus => {
-  if (statuses.every(isFinished)) {
+  if (statuses.every((status) => isFinished(status))) {
     if (statuses.includes("FAILED") || statuses.includes("TIMED_OUT")) {
       return "FAILED";
     }

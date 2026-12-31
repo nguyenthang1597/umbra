@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { planAdvance, type JobStatus } from "./dag";
 import { parsePipelineFile } from "./pipeline-file";
+import { deriveRunnerLabels, validateArtifactName } from "./runners";
 import { decryptSecret, encryptSecret, type Keyring } from "./secrets";
 
 const pipeline = (jobs: Record<string, unknown>) =>
@@ -132,27 +133,28 @@ describe("planAdvance", () => {
   });
 });
 
+const testKeyring = (currentVersion: number): Keyring => ({
+  currentVersion,
+  keys: new Map([
+    [1, Buffer.alloc(32, 1)],
+    [2, Buffer.alloc(32, 2)],
+  ]),
+});
+
 describe("secrets", () => {
   const scope = { key: "TOKEN", organizationId: "org", projectId: "project" };
-  const keyring = (currentVersion: number): Keyring => ({
-    currentVersion,
-    keys: new Map([
-      [1, Buffer.alloc(32, 1)],
-      [2, Buffer.alloc(32, 2)],
-    ]),
-  });
 
   test("round-trips, including after the key is rotated", () => {
-    const secret = encryptSecret("hunter2 ☂", scope, keyring(1));
+    const secret = encryptSecret("hunter2 ☂", scope, testKeyring(1));
 
     expect(secret.kekVersion).toBe(1);
     expect(JSON.stringify(secret)).not.toContain("hunter2");
-    expect(decryptSecret(secret, scope, keyring(2))).toBe("hunter2 ☂");
+    expect(decryptSecret(secret, scope, testKeyring(2))).toBe("hunter2 ☂");
   });
 
   test("uses a fresh data key and IV each time", () => {
-    const first = encryptSecret("same", scope, keyring(1));
-    const second = encryptSecret("same", scope, keyring(1));
+    const first = encryptSecret("same", scope, testKeyring(1));
+    const second = encryptSecret("same", scope, testKeyring(1));
 
     expect(first.ciphertext).not.toBe(second.ciphertext);
     expect(first.wrappedDek).not.toBe(second.wrappedDek);
@@ -161,21 +163,103 @@ describe("secrets", () => {
   test.each(["organizationId", "projectId", "key"] as const)(
     "does not decrypt under another %s",
     (field) => {
-      const secret = encryptSecret("value", scope, keyring(1));
+      const secret = encryptSecret("value", scope, testKeyring(1));
       expect(() =>
-        decryptSecret(secret, { ...scope, [field]: "other" }, keyring(1)),
+        decryptSecret(secret, { ...scope, [field]: "other" }, testKeyring(1)),
       ).toThrow();
     },
   );
 
   test("rejects a truncated authentication tag", () => {
-    const secret = encryptSecret("value", scope, keyring(1));
+    const secret = encryptSecret("value", scope, testKeyring(1));
     const authTag = Buffer.from(secret.authTag, "base64")
       .subarray(0, 4)
       .toString("base64");
 
     expect(() =>
-      decryptSecret({ ...secret, authTag }, scope, keyring(1)),
+      decryptSecret({ ...secret, authTag }, scope, testKeyring(1)),
     ).toThrow();
+  });
+});
+
+describe("deriveRunnerLabels", () => {
+  test("derives canonical labels and merges custom labels", () => {
+    const result = deriveRunnerLabels({
+      arch: "amd64",
+      customLabels: ["gpu", "team:core", "gpu"],
+      isOneShot: false,
+      isolationTier: "dind-sysbox",
+      os: "linux",
+      provider: "vps",
+    });
+
+    expect(result).toEqual({
+      labels: [
+        "arch:amd64",
+        "gpu",
+        "isolation:dind-sysbox",
+        "os:linux",
+        "provider:vps",
+        "team:core",
+      ],
+      ok: true,
+    });
+  });
+
+  test("rejects dind-vm unless one-shot on ec2", () => {
+    const persistent = deriveRunnerLabels({
+      arch: "amd64",
+      isOneShot: false,
+      isolationTier: "dind-vm",
+      os: "linux",
+      provider: "ec2",
+    });
+    const nonEc2 = deriveRunnerLabels({
+      arch: "amd64",
+      isOneShot: true,
+      isolationTier: "dind-vm",
+      os: "linux",
+      provider: "vps",
+    });
+
+    expect(persistent.ok).toBe(false);
+    expect(nonEc2.ok).toBe(false);
+  });
+
+  test.each([
+    "os:linux",
+    "arch:arm64",
+    "provider:ec2",
+    "isolation:dind-vm",
+  ])("rejects reserved custom label prefix %s", (label) => {
+    const result = deriveRunnerLabels({
+      arch: "amd64",
+      customLabels: [label],
+      isOneShot: false,
+      isolationTier: "dind-sysbox",
+      os: "linux",
+      provider: "vps",
+    });
+
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("validateArtifactName", () => {
+  test("accepts clean relative paths", () => {
+    expect(validateArtifactName("dist/app.tar.gz")).toBeNull();
+    expect(validateArtifactName("report.json")).toBeNull();
+  });
+
+  test.each([
+    "",
+    "/etc/passwd",
+    "../secret.txt",
+    "a/../b.txt",
+    "./a.txt",
+    String.raw`dist\app.txt`,
+    "bad\u0000name",
+  ])("rejects unsafe artifact name %j", (name) => {
+    expect(validateArtifactName(name)).not.toBeNull();
   });
 });

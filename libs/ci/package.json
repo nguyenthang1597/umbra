@@ -7,12 +7,17 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "@libs/database": "workspace:*",
     "drizzle-orm": "catalog:",
     "yaml": "^2.9.1",
     "zod": "catalog:"
+  },
+  "devDependencies": {
+    "oxlint": "^1.100.0"
   }
 }

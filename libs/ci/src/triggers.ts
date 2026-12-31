@@ -3,7 +3,7 @@ import {
   scmInstallations,
   webhookDeliveries,
 } from "@libs/database/schema";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import type { Database } from "./transitions";
 
@@ -11,10 +11,19 @@ import { createPipeline } from "./pipelines";
 import { fullNameOf, type Repository, type Scm } from "./scm";
 
 export type ManualTrigger =
-  | { ok: true; pipelineId: string; error: string | undefined }
+  | {
+      ok: true;
+      pipelineId: string;
+      error: string | undefined;
+      queued: string[];
+    }
   | {
       ok: false;
-      reason: "project_not_found" | "ref_not_found" | "no_pipeline_file";
+      reason:
+        | "project_not_found"
+        | "installation_suspended"
+        | "ref_not_found"
+        | "no_pipeline_file";
     };
 
 /**
@@ -37,6 +46,7 @@ export const triggerManually = async (
     .select({
       installationId: scmInstallations.installationId,
       project: projects,
+      suspendedAt: scmInstallations.suspendedAt,
     })
     .from(projects)
     .innerJoin(
@@ -51,6 +61,9 @@ export const triggerManually = async (
     );
   if (!found?.project.repositoryId) {
     return { ok: false, reason: "project_not_found" };
+  }
+  if (found.suspendedAt !== null) {
+    return { ok: false, reason: "installation_suspended" };
   }
 
   const repository: Repository = {
@@ -68,7 +81,7 @@ export const triggerManually = async (
     return { ok: false, reason: "no_pipeline_file" };
   }
 
-  const { pipelineId, error } = await createPipeline(db, {
+  const { pipelineId, error, queued } = await createPipeline(db, {
     commitSha,
     organizationId,
     projectId,
@@ -78,7 +91,7 @@ export const triggerManually = async (
     triggeredByUserId: input.userId,
     trust: "trusted",
   });
-  return { error, ok: true, pipelineId };
+  return { error, ok: true, pipelineId, queued };
 };
 
 export interface RepositoryEvent extends Repository {
@@ -105,7 +118,11 @@ export const handleRepositoryEvent = async (
   { deliveryId, bodyHash }: Delivery,
   event: RepositoryEvent,
 ) => {
-  const duplicate = { pipelineIds: [] as string[], status: "duplicate" };
+  const duplicate = {
+    pipelineIds: [] as string[],
+    queuedOrganizations: [] as string[],
+    status: "duplicate",
+  };
   const seen = await db
     .select({ id: webhookDeliveries.deliveryId })
     .from(webhookDeliveries)
@@ -133,6 +150,7 @@ export const handleRepositoryEvent = async (
       and(
         eq(scmInstallations.installationId, event.installationId),
         eq(projects.repositoryId, event.repositoryId),
+        isNull(scmInstallations.suspendedAt),
       ),
     );
   // Read before the transaction: it goes over the network.
@@ -141,7 +159,11 @@ export const handleRepositoryEvent = async (
       ? await scm.readPipelineFile(event, event.commitSha)
       : null;
   if (source === null) {
-    return { pipelineIds: [] as string[], status: "ignored" };
+    return {
+      pipelineIds: [] as string[],
+      queuedOrganizations: [] as string[],
+      status: "ignored",
+    };
   }
 
   return db.transaction(async (tx) => {
@@ -155,8 +177,9 @@ export const handleRepositoryEvent = async (
     }
 
     const pipelineIds: string[] = [];
+    const queuedOrganizations = new Set<string>();
     for (const project of tracked) {
-      const { pipelineId } = await createPipeline(tx, {
+      const { pipelineId, queued } = await createPipeline(tx, {
         ...project,
         commitSha: event.commitSha,
         pullRequestNumber: event.pullRequestNumber,
@@ -166,7 +189,94 @@ export const handleRepositoryEvent = async (
         trust: event.trust,
       });
       pipelineIds.push(pipelineId);
+      if (queued.length > 0) {
+        queuedOrganizations.add(project.organizationId);
+      }
     }
-    return { pipelineIds, status: "created" };
+    return {
+      pipelineIds,
+      queuedOrganizations: [...queuedOrganizations],
+      status: "created",
+    };
+  });
+};
+
+export interface InstallationEvent {
+  action: "deleted" | "suspend" | "unsuspend";
+  installationId: number;
+}
+
+/**
+ * Handles GitHub App installation lifecycle events (uninstall, suspend,
+ * unsuspend) with replay protection. Uninstalling detaches projects while
+ * keeping historical pipelines and artifacts intact.
+ */
+export const handleInstallationEvent = async (
+  db: Database,
+  { deliveryId, bodyHash }: Delivery,
+  event: InstallationEvent,
+) => {
+  const seen = await db
+    .select({ id: webhookDeliveries.deliveryId })
+    .from(webhookDeliveries)
+    .where(
+      or(
+        eq(webhookDeliveries.deliveryId, deliveryId),
+        eq(webhookDeliveries.bodyHash, bodyHash),
+      ),
+    );
+  if (seen.length > 0) {
+    return { status: "duplicate" as const };
+  }
+
+  return db.transaction(async (tx) => {
+    const recorded = await tx
+      .insert(webhookDeliveries)
+      .values({ bodyHash, deliveryId, event: `installation.${event.action}` })
+      .onConflictDoNothing()
+      .returning();
+    if (recorded.length === 0) {
+      return { status: "duplicate" as const };
+    }
+
+    const [installation] = await tx
+      .select({
+        id: scmInstallations.id,
+        organizationId: scmInstallations.organizationId,
+      })
+      .from(scmInstallations)
+      .where(eq(scmInstallations.installationId, event.installationId));
+    if (!installation) {
+      return { status: "ignored" as const };
+    }
+
+    if (event.action === "deleted") {
+      await tx
+        .update(projects)
+        .set({ scmInstallationId: null, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(projects.organizationId, installation.organizationId),
+            eq(projects.scmInstallationId, installation.id),
+          ),
+        );
+      await tx
+        .delete(scmInstallations)
+        .where(eq(scmInstallations.id, installation.id));
+      return { status: "uninstalled" as const };
+    }
+
+    await tx
+      .update(scmInstallations)
+      .set({
+        suspendedAt: event.action === "suspend" ? sql`now()` : null,
+      })
+      .where(eq(scmInstallations.id, installation.id));
+    return {
+      status:
+        event.action === "suspend"
+          ? ("suspended" as const)
+          : ("unsuspended" as const),
+    };
   });
 };

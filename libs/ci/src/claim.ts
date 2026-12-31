@@ -19,7 +19,7 @@ const tryClaim = async (tx: Transaction, runnerId: string) => {
     .from(runners)
     .where(eq(runners.id, runnerId))
     .for("update");
-  if (!runner || runner.status === "DRAINING") {
+  if (!runner || runner.status === "DRAINING" || runner.revokedAt !== null) {
     return;
   }
   if (runner.isOneShot) {
@@ -109,6 +109,10 @@ const tryClaim = async (tx: Transaction, runnerId: string) => {
     organizationId,
     runnerId,
   });
+  await tx
+    .update(runners)
+    .set({ lastHeartbeatAt: sql`now()`, status: "ONLINE" })
+    .where(eq(runners.id, runnerId));
   const [pipeline] = await tx
     .select()
     .from(pipelines)
@@ -127,7 +131,7 @@ export const claimJob = async (db: Database, runnerId: string) => {
     }
     if (claim) {
       // Outside the transaction: holding a job lock while waiting for the
-      // pipeline lock would deadlock with cancellation.
+      // Pipeline lock would deadlock with cancellation.
       await db
         .update(pipelines)
         .set({ status: "RUNNING" })

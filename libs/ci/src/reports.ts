@@ -54,7 +54,12 @@ const send = async (db: Database, scm: Scm, pipeline: Pipeline) => {
       scmInstallations,
       eq(scmInstallations.id, projects.scmInstallationId),
     )
-    .where(eq(projects.id, pipeline.projectId));
+    .where(
+      and(
+        eq(projects.id, pipeline.projectId),
+        isNull(scmInstallations.suspendedAt),
+      ),
+    );
   // Nowhere to report to.
   if (!target?.repositoryId) {
     return;

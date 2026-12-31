@@ -1,4 +1,4 @@
-import { jobs } from "@libs/database/schema";
+import { jobs, pipelines } from "@libs/database/schema";
 import { eq, sql } from "drizzle-orm";
 
 import {
@@ -42,10 +42,20 @@ export const finishJob = (
   { outcome, exitCode, failureReason }: JobResult,
 ) =>
   db.transaction(async (tx) => {
-    const rejected = { accepted: false, queued: [] as string[] };
+    const rejected = {
+      accepted: false,
+      organizationId: undefined as string | undefined,
+      projectId: undefined as string | undefined,
+      queued: [] as string[],
+    };
     const [found] = await tx
-      .select({ pipelineId: jobs.pipelineId })
+      .select({
+        organizationId: jobs.organizationId,
+        pipelineId: jobs.pipelineId,
+        projectId: pipelines.projectId,
+      })
       .from(jobs)
+      .innerJoin(pipelines, eq(pipelines.id, jobs.pipelineId))
       .where(holdsLease(lease));
     if (!found) {
       return rejected;
@@ -80,5 +90,10 @@ export const finishJob = (
     }
 
     const { queued } = await advancePipeline(tx, found.pipelineId);
-    return { accepted: true, queued: [...retried, ...queued] };
+    return {
+      accepted: true,
+      organizationId: found.organizationId,
+      projectId: found.projectId,
+      queued: [...retried, ...queued],
+    };
   });

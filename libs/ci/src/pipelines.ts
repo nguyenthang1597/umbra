@@ -117,7 +117,7 @@ export const cancelPipeline = (
     await lockPipeline(tx, pipelineId);
 
     // This goes first: it waits out a claim in progress, and locks every
-    // unfinished job against new ones.
+    // Unfinished job against new ones.
     await tx
       .update(jobs)
       .set({

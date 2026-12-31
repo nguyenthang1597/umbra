@@ -447,13 +447,24 @@ describe.skipIf(!url)("pipeline execution", () => {
       sent.push(`${kind} ${run.status}`);
     };
     const scm: Scm = {
-      createCheckRun: async (_repository, run) => {
-        record("create", run);
-        return 42;
+      createCheckRun: (_repository, run) => {
+        try {
+          record("create", run);
+          return Promise.resolve(42);
+        } catch (error) {
+          return Promise.reject(error);
+        }
       },
-      readPipelineFile: async () => null,
-      resolveRef: async () => null,
-      updateCheckRun: async (_repository, _id, run) => record("update", run),
+      readPipelineFile: () => Promise.resolve(null),
+      resolveRef: () => Promise.resolve(null),
+      updateCheckRun: (_repository, _id, run) => {
+        try {
+          record("update", run);
+          return Promise.resolve();
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      },
     };
 
     expect((await reportStatuses(db, scm)).errors).toHaveLength(1);
@@ -481,11 +492,13 @@ describe.skipIf(!url)("pipeline execution", () => {
       Array.from({ length: 4 }, () => runner(owner.organizationId)),
     );
 
+    const claimAll = () => ids.map((id) => claimJob(db, id));
+
     for (let round = 0; round < 10; round += 1) {
       const { pipelineId } = await trigger(owner, file({ a: {}, b: {} }));
       const [, ...claims] = await Promise.all([
         cancelPipeline(db, { ...owner, pipelineId }),
-        ...ids.map((id) => claimJob(db, id)),
+        ...claimAll(),
       ]);
 
       for (const item of claims) {

@@ -10,7 +10,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { planAdvance } from "./dag";
 
-export type { Database };
+export type { Database } from "@libs/database";
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Job = typeof jobs.$inferSelect;
 
