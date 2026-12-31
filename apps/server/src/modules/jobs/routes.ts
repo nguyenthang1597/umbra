@@ -1,10 +1,13 @@
 import { config } from "@config";
 import { db } from "@deps/db";
+import { redis } from "@deps/redis";
 import { objectStore, requireObjectStore } from "@deps/storage";
+import { rerunJob } from "@libs/ci";
 import { schema } from "@libs/database";
 import {
   logStreamKey,
   parseStreamEntry,
+  publishJobWakeup,
   readArchivedLogs,
 } from "@libs/storage";
 import { and, asc, eq } from "drizzle-orm";
@@ -12,7 +15,7 @@ import Elysia from "elysia";
 import Redis from "ioredis";
 import z from "zod";
 
-import { NotFoundError } from "../../libs/errors";
+import { ConflictError, NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
 
 const { artifacts, jobAttempts, jobs } = schema;
@@ -293,8 +296,42 @@ const createLogStreamResponse = (input: {
   });
 };
 
+const RERUN_CONFLICTS = {
+  dependencies_not_succeeded:
+    "Cannot rerun job until all upstream dependencies have succeeded",
+  downstream_active:
+    "Wait for running downstream jobs to finish before rerunning this job",
+  job_active: "Job is already pending, queued, or running",
+} as const;
+
 export const jobRoutes = new Elysia({ name: "jobs" })
   .use(access)
+  .post(
+    "/jobs/:jobId/rerun",
+    {
+      orgPermission: { pipeline: ["trigger"] },
+      params: jobParams,
+    },
+    async ({ organizationId, params, set }) => {
+      const result = await rerunJob(db.client, {
+        jobId: params.jobId,
+        organizationId,
+      });
+      if (!result.ok) {
+        if (result.reason === "not_found") {
+          throw new NotFoundError("Job not found");
+        }
+        throw new ConflictError(RERUN_CONFLICTS[result.reason]);
+      }
+      await publishJobWakeup(redis, organizationId);
+      set.status = 202;
+      return {
+        jobId: params.jobId,
+        pipelineId: result.pipelineId,
+        resetJobIds: result.resetJobIds,
+      };
+    },
+  )
   .get(
     "/jobs/:jobId/logs/stream",
     {

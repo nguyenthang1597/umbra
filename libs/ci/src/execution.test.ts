@@ -1,7 +1,7 @@
 // oxlint-disable max-lines-per-function
 import { createDb, schema } from "@libs/database";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 
 import type { CheckRun, Scm } from "./scm";
@@ -9,7 +9,12 @@ import type { Database, Lease } from "./transitions";
 
 import { claimJob } from "./claim";
 import { finishJob, renewLease } from "./leases";
-import { cancelPipeline, createPipeline } from "./pipelines";
+import {
+  cancelPipeline,
+  createPipeline,
+  rerunJob,
+  rerunPipeline,
+} from "./pipelines";
 import { reportStatuses } from "./reports";
 import { sweepJobs } from "./sweeper";
 
@@ -517,5 +522,176 @@ describe.skipIf(!url)("pipeline execution", () => {
         b: "CANCELED",
       });
     }
+  });
+
+  test("reruns a failed job, resets skipped children, and claims a fresh attempt", async () => {
+    const owner = await tenant();
+    const runnerId = await runner(owner.organizationId);
+    const { pipelineId } = await trigger(
+      owner,
+      file({
+        a: {},
+        b: { needs: ["a"] },
+        c: { needs: ["b"] },
+      }),
+    );
+
+    const firstClaim = (await claimJob(db, runnerId))!;
+    expect(firstClaim.job.name).toBe("a");
+    expect(firstClaim.job.attempt).toBe(1);
+
+    // Active job cannot be rerun yet.
+    expect(
+      await rerunJob(db, {
+        jobId: firstClaim.job.id,
+        organizationId: owner.organizationId,
+      }),
+    ).toEqual({ ok: false, reason: "job_active" });
+
+    await finishJob(
+      db,
+      { attempt: 1, jobId: firstClaim.job.id, runnerId },
+      { exitCode: 1, outcome: "FAILED" },
+    );
+    expect(await statuses(pipelineId)).toEqual({
+      a: "FAILED",
+      b: "SKIPPED",
+      c: "SKIPPED",
+    });
+
+    // Cannot rerun downstream skipped job while its parent is still FAILED.
+    const [jobB] = await db
+      .select({ id: schema.jobs.id })
+      .from(schema.jobs)
+      .where(
+        and(
+          eq(schema.jobs.pipelineId, pipelineId),
+          eq(schema.jobs.name, "b"),
+        ),
+      );
+    expect(
+      await rerunJob(db, {
+        jobId: jobB!.id,
+        organizationId: owner.organizationId,
+      }),
+    ).toEqual({ ok: false, reason: "dependencies_not_succeeded" });
+
+    // Rerunning `a` re-queues it and resets `b` and `c` back to PENDING.
+    const rerun = await rerunJob(db, {
+      jobId: firstClaim.job.id,
+      organizationId: owner.organizationId,
+    });
+    expect(rerun.ok).toBe(true);
+    expect(await statuses(pipelineId)).toEqual({
+      a: "QUEUED",
+      b: "PENDING",
+      c: "PENDING",
+    });
+
+    const secondClaim = (await claimJob(db, runnerId))!;
+    expect(secondClaim.job.id).toBe(firstClaim.job.id);
+    expect(secondClaim.job.attempt).toBe(2);
+    await finishJob(
+      db,
+      { attempt: 2, jobId: secondClaim.job.id, runnerId },
+      { exitCode: 0, outcome: "SUCCEEDED" },
+    );
+    expect(await statuses(pipelineId)).toEqual({
+      a: "SUCCEEDED",
+      b: "QUEUED",
+      c: "PENDING",
+    });
+  });
+
+  test("reruns failed jobs only or an entire finished pipeline", async () => {
+    const owner = await tenant();
+    const runnerId = await runner(owner.organizationId);
+    const { pipelineId } = await trigger(
+      owner,
+      file({
+        a: {},
+        b: { needs: ["a"] },
+        c: { needs: ["b"] },
+      }),
+    );
+
+    // Run `a` to SUCCEEDED, then `b` to FAILED (`c` becomes SKIPPED).
+    const claimA = (await claimJob(db, runnerId))!;
+    await finishJob(
+      db,
+      { attempt: claimA.job.attempt, jobId: claimA.job.id, runnerId },
+      { exitCode: 0, outcome: "SUCCEEDED" },
+    );
+    const claimB = (await claimJob(db, runnerId))!;
+    expect(claimB.job.name).toBe("b");
+
+    // Active pipeline cannot be rerun.
+    expect(
+      await rerunPipeline(db, {
+        organizationId: owner.organizationId,
+        pipelineId,
+      }),
+    ).toEqual({ ok: false, reason: "pipeline_active" });
+
+    await finishJob(
+      db,
+      { attempt: claimB.job.attempt, jobId: claimB.job.id, runnerId },
+      { exitCode: 1, outcome: "FAILED" },
+    );
+    expect(await statuses(pipelineId)).toEqual({
+      a: "SUCCEEDED",
+      b: "FAILED",
+      c: "SKIPPED",
+    });
+
+    // Rerun failed only: keeps `a` SUCCEEDED, queues `b`, resets `c` to PENDING.
+    const failedOnly = await rerunPipeline(db, {
+      failedOnly: true,
+      organizationId: owner.organizationId,
+      pipelineId,
+    });
+    expect(failedOnly.ok).toBe(true);
+    expect(await statuses(pipelineId)).toEqual({
+      a: "SUCCEEDED",
+      b: "QUEUED",
+      c: "PENDING",
+    });
+
+    // Finish `b` (attempt 2) and `c` (attempt 1) to SUCCEEDED.
+    const claimB2 = (await claimJob(db, runnerId))!;
+    expect(claimB2.job.attempt).toBe(2);
+    await finishJob(
+      db,
+      { attempt: 2, jobId: claimB2.job.id, runnerId },
+      { exitCode: 0, outcome: "SUCCEEDED" },
+    );
+    const claimC = (await claimJob(db, runnerId))!;
+    await finishJob(
+      db,
+      { attempt: claimC.job.attempt, jobId: claimC.job.id, runnerId },
+      { exitCode: 0, outcome: "SUCCEEDED" },
+    );
+
+    // Failed-only rerun on a fully succeeded pipeline is rejected.
+    expect(
+      await rerunPipeline(db, {
+        failedOnly: true,
+        organizationId: owner.organizationId,
+        pipelineId,
+      }),
+    ).toEqual({ ok: false, reason: "no_failed_jobs" });
+
+    // Full pipeline rerun resets all three jobs and queues root `a`.
+    const full = await rerunPipeline(db, {
+      failedOnly: false,
+      organizationId: owner.organizationId,
+      pipelineId,
+    });
+    expect(full.ok).toBe(true);
+    expect(await statuses(pipelineId)).toEqual({
+      a: "QUEUED",
+      b: "PENDING",
+      c: "PENDING",
+    });
   });
 });

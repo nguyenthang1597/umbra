@@ -73,3 +73,25 @@ export const planAdvance = (jobs: DagJob[], edges: DagEdge[]) => {
 
   return { pipelineStatus: rollup([...statuses.values()]), queue, skip };
 };
+
+/** Returns all job IDs that transitively depend on `rootJobId`. */
+export const findTransitiveDependents = (
+  rootJobId: string,
+  edges: DagEdge[],
+): string[] => {
+  const children = Map.groupBy(edges, (edge) => edge.dependsOnJobId);
+  const visited = new Set<string>();
+  const queue = [rootJobId];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const edge of children.get(current) ?? []) {
+      if (!visited.has(edge.jobId) && edge.jobId !== rootJobId) {
+        visited.add(edge.jobId);
+        queue.push(edge.jobId);
+      }
+    }
+  }
+
+  return [...visited];
+};

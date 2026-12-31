@@ -6,6 +6,8 @@ import {
   Ban,
   GitBranch,
   GitCommitHorizontal,
+  Loader2,
+  RotateCcw,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -19,7 +21,12 @@ import {
   TrustBadge,
 } from '#/components/status-badge';
 import { Button } from '#/components/ui/button';
-import { api, type PipelineStatus } from '#/lib/api';
+import {
+  api,
+  type PipelineDependency,
+  type PipelineJob,
+  type PipelineStatus,
+} from '#/lib/api';
 import { usePermissions } from '#/lib/permissions';
 
 export const Route = createFileRoute('/pipelines/$pipelineId')({
@@ -32,16 +39,60 @@ const TERMINAL_PIPELINE_STATUSES = new Set<PipelineStatus>([
   'CANCELED',
 ]);
 
+const TERMINAL_JOB_STATUSES = new Set<PipelineJob['status']>([
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELED',
+  'TIMED_OUT',
+  'SKIPPED',
+]);
+
+const isJobRerunnable = (
+  job: PipelineJob | null,
+  jobs: PipelineJob[],
+  dependencies: PipelineDependency[],
+): boolean => {
+  if (!job || !TERMINAL_JOB_STATUSES.has(job.status)) {
+    return false;
+  }
+  const statusById = new Map(jobs.map((item) => [item.id, item.status]));
+  const parentsReady = dependencies
+    .filter((dep) => dep.jobId === job.id)
+    .every((dep) => statusById.get(dep.dependsOnJobId) === 'SUCCEEDED');
+  if (!parentsReady) {
+    return false;
+  }
+
+  const visited = new Set<string>();
+  const queue = [job.id];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const dep of dependencies) {
+      if (dep.dependsOnJobId === current && !visited.has(dep.jobId)) {
+        visited.add(dep.jobId);
+        const childStatus = statusById.get(dep.jobId);
+        if (childStatus === 'QUEUED' || childStatus === 'RUNNING') {
+          return false;
+        }
+        queue.push(dep.jobId);
+      }
+    }
+  }
+  return true;
+};
+
 function PipelineDetailPage() {
   const { pipelineId } = Route.useParams();
   const queryClient = useQueryClient();
-  const { can } = usePermissions();
+  const { activeOrgId, can } = usePermissions();
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [rerunError, setRerunError] = useState<string | null>(null);
 
   const pipelineQuery = useQuery({
+    enabled: Boolean(activeOrgId),
     queryFn: () => api.getPipeline(pipelineId),
-    queryKey: ['pipeline', pipelineId],
+    queryKey: ['pipeline', activeOrgId, pipelineId],
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status && TERMINAL_PIPELINE_STATUSES.has(status)) {
@@ -49,24 +100,63 @@ function PipelineDetailPage() {
       }
       return 3000;
     },
+    retry: false,
   });
 
   const cancelMutation = useMutation({
     mutationFn: () => api.cancelPipeline(pipelineId),
     onError: (err) => {
-      setCancelError(
+      setActionError(
         err instanceof Error ? err.message : 'Could not cancel pipeline',
       );
     },
     onSuccess: async () => {
-      setCancelError(null);
+      setActionError(null);
       await queryClient.invalidateQueries({
-        queryKey: ['pipeline', pipelineId],
+        queryKey: ['pipeline', activeOrgId, pipelineId],
       });
     },
   });
 
-  const pipeline = pipelineQuery.data;
+  const rerunPipelineMutation = useMutation({
+    mutationFn: (failedOnly: boolean) =>
+      api.rerunPipeline(pipelineId, failedOnly),
+    onError: (err) => {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not rerun pipeline',
+      );
+    },
+    onSuccess: async () => {
+      setActionError(null);
+      setRerunError(null);
+      await queryClient.invalidateQueries({
+        queryKey: ['pipeline', activeOrgId, pipelineId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['project-pipelines', activeOrgId],
+      });
+    },
+  });
+
+  const rerunJobMutation = useMutation({
+    mutationFn: (jobId: string) => api.rerunJob(jobId),
+    onError: (err) => {
+      setRerunError(
+        err instanceof Error ? err.message : 'Could not rerun job',
+      );
+    },
+    onSuccess: async () => {
+      setRerunError(null);
+      await queryClient.invalidateQueries({
+        queryKey: ['pipeline', activeOrgId, pipelineId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['project-pipelines', activeOrgId],
+      });
+    },
+  });
+
+  const pipeline = pipelineQuery.isError ? undefined : pipelineQuery.data;
 
   useEffect(() => {
     if (!pipeline || pipeline.jobs.length === 0) {
@@ -97,9 +187,15 @@ function PipelineDetailPage() {
 
   const selectedJob =
     pipeline.jobs.find((job) => job.id === selectedJobId) ?? null;
-  const canCancel =
-    !TERMINAL_PIPELINE_STATUSES.has(pipeline.status) &&
-    can({ pipeline: ['cancel'] });
+  const isPipelineFinished = TERMINAL_PIPELINE_STATUSES.has(pipeline.status);
+  const canCancel = !isPipelineFinished && can({ pipeline: ['cancel'] });
+  const canTrigger = can({ pipeline: ['trigger'] });
+  const canRerunPipeline =
+    isPipelineFinished && canTrigger && pipeline.jobs.length > 0;
+  const hasFailedJobs = pipeline.jobs.some((job) => job.status !== 'SUCCEEDED');
+  const canRerunSelectedJob =
+    canTrigger &&
+    isJobRerunnable(selectedJob, pipeline.jobs, pipeline.dependencies);
   const succeededJobs = pipeline.jobs.filter(
     (job) => job.status === 'SUCCEEDED',
   ).length;
@@ -149,22 +245,56 @@ function PipelineDetailPage() {
             </p>
           </div>
 
-          {canCancel ? (
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={() => cancelMutation.mutate()}
-              disabled={cancelMutation.isPending}
-            >
-              <Ban className="mr-1.5 h-3.5 w-3.5" />
-              Cancel pipeline
-            </Button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {canCancel ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => cancelMutation.mutate()}
+                disabled={cancelMutation.isPending}
+              >
+                <Ban className="mr-1.5 h-3.5 w-3.5" />
+                Cancel pipeline
+              </Button>
+            ) : null}
+            {canRerunPipeline && hasFailedJobs ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => rerunPipelineMutation.mutate(true)}
+                disabled={rerunPipelineMutation.isPending}
+              >
+                {rerunPipelineMutation.isPending ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Rerun failed
+              </Button>
+            ) : null}
+            {canRerunPipeline ? (
+              <Button
+                type="button"
+                variant={hasFailedJobs ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => rerunPipelineMutation.mutate(false)}
+                disabled={rerunPipelineMutation.isPending}
+              >
+                {rerunPipelineMutation.isPending ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Rerun pipeline
+              </Button>
+            ) : null}
+          </div>
         </div>
 
-        {cancelError ? (
-          <p className="mt-3 text-xs text-destructive">{cancelError}</p>
+        {actionError ? (
+          <p className="mt-3 text-xs text-destructive">{actionError}</p>
         ) : null}
       </div>
 
@@ -189,14 +319,23 @@ function PipelineDetailPage() {
           jobs={pipeline.jobs}
           dependencies={pipeline.dependencies}
           selectedJobId={selectedJobId}
-          onSelectJob={setSelectedJobId}
+          onSelectJob={(jobId) => {
+            setRerunError(null);
+            setSelectedJobId(jobId);
+          }}
         />
       </section>
 
       {selectedJob ? (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Live logs &amp; artifacts</h2>
-          <LiveLogViewer job={selectedJob} />
+          <LiveLogViewer
+            job={selectedJob}
+            canRerun={canRerunSelectedJob}
+            rerunPending={rerunJobMutation.isPending}
+            rerunError={rerunError}
+            onRerun={() => rerunJobMutation.mutate(selectedJob.id)}
+          />
         </section>
       ) : null}
     </div>

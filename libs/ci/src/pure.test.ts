@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { planAdvance, type JobStatus } from "./dag";
+import { findTransitiveDependents, planAdvance, type JobStatus } from "./dag";
 import { parsePipelineFile } from "./pipeline-file";
 import { deriveRunnerLabels, validateArtifactName } from "./runners";
 import { decryptSecret, encryptSecret, type Keyring } from "./secrets";
@@ -109,6 +109,16 @@ describe("planAdvance", () => {
       queue: ["build"],
       skip: [],
     });
+  });
+
+  test("finds all transitive downstream dependents", () => {
+    expect(findTransitiveDependents("build", diamond).toSorted()).toEqual([
+      "a",
+      "b",
+      "deploy",
+    ]);
+    expect(findTransitiveDependents("a", diamond)).toEqual(["deploy"]);
+    expect(findTransitiveDependents("deploy", diamond)).toEqual([]);
   });
 
   test("waits for every parent", () => {

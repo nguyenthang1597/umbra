@@ -5,7 +5,9 @@ import {
   Copy,
   Download,
   FileArchive,
+  Loader2,
   RefreshCw,
+  RotateCcw,
   Search,
   Terminal,
 } from 'lucide-react';
@@ -113,7 +115,19 @@ const parseSseFrame = (rawBlock: string): ParsedSseFrame => {
   }
 };
 
-export function LiveLogViewer({ job }: { job: PipelineJob }) {
+export function LiveLogViewer({
+  canRerun = false,
+  job,
+  onRerun,
+  rerunError,
+  rerunPending = false,
+}: {
+  canRerun?: boolean;
+  job: PipelineJob;
+  onRerun?: () => void;
+  rerunError?: string | null;
+  rerunPending?: boolean;
+}) {
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [streamState, setStreamState] = useState<StreamState>('idle');
   const [selectedStep, setSelectedStep] = useState<string>('ALL');
@@ -142,7 +156,11 @@ export function LiveLogViewer({ job }: { job: PipelineJob }) {
     lastEventIdRef.current = '';
     seenIdsRef.current = new Set();
 
-    if (job.status === 'PENDING' || job.status === 'SKIPPED') {
+    if (
+      job.status === 'PENDING' ||
+      job.status === 'SKIPPED' ||
+      job.status === 'QUEUED'
+    ) {
       setStreamState('idle');
       return;
     }
@@ -323,6 +341,23 @@ export function LiveLogViewer({ job }: { job: PipelineJob }) {
               />
               {STREAM_STATE_LABELS[streamState]}
             </span>
+            {canRerun && onRerun ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={rerunPending}
+                onClick={onRerun}
+              >
+                {rerunPending ? (
+                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                ) : (
+                  <RotateCcw className="mr-1 h-3 w-3" />
+                )}
+                Rerun
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -361,6 +396,12 @@ export function LiveLogViewer({ job }: { job: PipelineJob }) {
             </Button>
           </div>
         </div>
+
+        {rerunError ? (
+          <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+            {rerunError}
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-1.5 border-b border-border/80 bg-muted/10 px-4 py-2">
           <button

@@ -1,14 +1,18 @@
 import { db } from "@deps/db";
 import { requireGitHub } from "@deps/github";
 import { redis } from "@deps/redis";
-import { cancelPipeline, triggerManually } from "@libs/ci";
+import { cancelPipeline, rerunPipeline, triggerManually } from "@libs/ci";
 import { schema } from "@libs/database";
 import { publishJobWakeup } from "@libs/storage";
 import { and, asc, desc, eq } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
 
-import { BadRequestError, NotFoundError } from "../../libs/errors";
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from "../../libs/errors";
 import { access } from "../../plugins/access";
 import { findProject } from "../projects/routes";
 
@@ -38,6 +42,12 @@ const REJECTIONS = {
   project_not_found: new NotFoundError("Project not found"),
   ref_not_found: new BadRequestError("No such branch or tag"),
 };
+
+const RERUN_PIPELINE_CONFLICTS = {
+  no_failed_jobs: "All jobs in this pipeline already succeeded",
+  no_jobs: "Pipeline has no jobs to rerun",
+  pipeline_active: "Pipeline is still active; wait or cancel before rerunning",
+} as const;
 
 export const pipelineRoutes = new Elysia({ name: "pipelines" })
   .use(access)
@@ -138,5 +148,39 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
         throw new NotFoundError("Pipeline not found");
       }
       set.status = 202;
+    },
+  )
+  .post(
+    "/pipelines/:pipelineId/rerun",
+    {
+      body: z
+        .strictObject({
+          failedOnly: z.boolean().optional(),
+        })
+        .optional(),
+      orgPermission: { pipeline: ["trigger"] },
+      params: pipelineParams,
+    },
+    async ({ body, organizationId, params, set }) => {
+      const result = await rerunPipeline(db.client, {
+        failedOnly: body?.failedOnly ?? false,
+        organizationId,
+        pipelineId: params.pipelineId,
+      });
+      if (!result.ok) {
+        if (result.reason === "not_found") {
+          throw new NotFoundError("Pipeline not found");
+        }
+        throw new ConflictError(RERUN_PIPELINE_CONFLICTS[result.reason]);
+      }
+      if (result.queued.length > 0) {
+        await publishJobWakeup(redis, organizationId);
+      }
+      set.status = 202;
+      return {
+        pipelineId: result.pipelineId,
+        queued: result.queued,
+        resetJobIds: result.resetJobIds,
+      };
     },
   );
