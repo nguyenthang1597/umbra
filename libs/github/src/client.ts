@@ -357,6 +357,40 @@ export const createGitHub = (config: GitHubConfig) => {
     return verified;
   };
 
+  /** Lists repositories accessible to a GitHub App installation (first 100). */
+  const listInstallationRepositories = async (installationId: number) => {
+    const token = await installationToken(installationId, {
+      permissions: { metadata: "read" },
+    });
+    const response = await request("/installation/repositories?per_page=100", {
+      token,
+    });
+    const { repositories } = z
+      .object({
+        repositories: z.array(
+          z.object({
+            archived: z.boolean().optional(),
+            default_branch: z.string(),
+            full_name: z.string(),
+            id: z.number(),
+            name: z.string(),
+            private: z.boolean(),
+          }),
+        ),
+      })
+      .parse(await response!.json());
+    return repositories
+      .map((repo) => ({
+        archived: Boolean(repo.archived),
+        defaultBranch: repo.default_branch,
+        fullName: repo.full_name,
+        id: repo.id,
+        isPrivate: repo.private,
+        name: repo.name,
+      }))
+      .toSorted((a, b) => a.fullName.localeCompare(b.fullName));
+  };
+
   const authorizeUrl = (state: string) =>
     `${config.webUrl}/login/oauth/authorize?client_id=${encodeURIComponent(config.clientId)}&state=${encodeURIComponent(state)}`;
 
@@ -369,6 +403,7 @@ export const createGitHub = (config: GitHubConfig) => {
     findRepository,
     installUrl,
     listAdminInstallations,
+    listInstallationRepositories,
     verifyInstallationAdmin,
   };
 };

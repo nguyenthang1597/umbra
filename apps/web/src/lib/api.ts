@@ -20,10 +20,20 @@ export type RunnerStatus = 'ONLINE' | 'OFFLINE' | 'DRAINING';
 
 export interface GitHubInstallation {
   accountLogin: string;
-  createdAt: string;
+  configureUrl?: string;
+  createdAt?: string;
   id: string;
   installationId: number;
   suspendedAt: string | null;
+}
+
+export interface InstallationRepository {
+  archived: boolean;
+  defaultBranch: string;
+  fullName: string;
+  id: number;
+  isPrivate: boolean;
+  name: string;
 }
 
 export interface ProjectSummary {
@@ -260,6 +270,10 @@ export const api = {
   // GitHub installations
   listInstallations: () =>
     request<GitHubInstallation[]>('/v1/github/installations'),
+  listInstallationRepositories: (installationId: string) =>
+    request<InstallationRepository[]>(
+      `/v1/github/installations/${installationId}/repositories`,
+    ),
   getGitHubInstallUrl: () =>
     request<{ connectUrl: string; url: string }>('/v1/github/install-url'),
 
@@ -326,6 +340,19 @@ export const api = {
     request<undefined>(`/v1/pipelines/${pipelineId}/cancel`, {
       method: 'POST',
     }),
+  rerunPipeline: (pipelineId: string, failedOnly = false) =>
+    request<{ pipelineId: string; queued: string[]; resetJobIds: string[] }>(
+      `/v1/pipelines/${pipelineId}/rerun`,
+      {
+        body: JSON.stringify(failedOnly ? { failedOnly: true } : {}),
+        method: 'POST',
+      },
+    ),
+  rerunJob: (jobId: string) =>
+    request<{ jobId: string; pipelineId: string; resetJobIds: string[] }>(
+      `/v1/jobs/${jobId}/rerun`,
+      { method: 'POST' },
+    ),
   listJobArtifacts: (jobId: string) =>
     request<JobArtifact[]>(`/v1/jobs/${jobId}/artifacts`),
   getArtifactDownload: (artifactId: string) =>

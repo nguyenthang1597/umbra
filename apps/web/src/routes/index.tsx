@@ -7,10 +7,12 @@ import {
   FolderGit2,
   GitBranch,
   Plus,
+  Settings2,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { RepoCombobox } from '#/components/repo-combobox';
 import { Button } from '#/components/ui/button';
 import {
   Card,
@@ -21,7 +23,7 @@ import {
 } from '#/components/ui/card';
 import { Input } from '#/components/ui/input';
 import { Label } from '#/components/ui/label';
-import { api } from '#/lib/api';
+import { api, type GitHubInstallation } from '#/lib/api';
 import { usePermissions } from '#/lib/permissions';
 
 interface OverviewSearch {
@@ -87,6 +89,152 @@ export const Route = createFileRoute('/')({
   validateSearch: parseOverviewSearch,
 });
 
+const getConfigureUrl = (inst: GitHubInstallation): string =>
+  inst.configureUrl ??
+  `https://github.com/settings/installations/${inst.installationId}`;
+
+function OverviewStats({
+  canCreateProject,
+  installations,
+  onlineRunners,
+  projectCount,
+  runnerCount,
+}: {
+  canCreateProject: boolean;
+  installations: GitHubInstallation[];
+  onlineRunners: number;
+  projectCount: number;
+  runnerCount: number;
+}) {
+  return (
+    <div
+      className={`grid gap-4 ${canCreateProject ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+    >
+      <Card className="border-border/80 bg-card/90 py-5">
+        <CardHeader className="pb-0">
+          <div className="flex items-center justify-between">
+            <CardDescription className="text-xs font-medium">
+              Projects
+            </CardDescription>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary">
+              <FolderGit2 className="h-3.5 w-3.5" />
+            </div>
+          </div>
+          <CardTitle className="mt-1 font-mono text-3xl tracking-tight tabular-nums">
+            {projectCount}
+          </CardTitle>
+        </CardHeader>
+      </Card>
+      <Card className="border-border/80 bg-card/90 py-5">
+        <CardHeader className="pb-0">
+          <div className="flex items-center justify-between">
+            <CardDescription className="text-xs font-medium">
+              Online org runners
+            </CardDescription>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-500">
+              <Cpu className="h-3.5 w-3.5" />
+            </div>
+          </div>
+          <CardTitle className="mt-1 font-mono text-3xl tracking-tight tabular-nums">
+            {onlineRunners}
+            <span className="text-lg font-normal text-muted-foreground">
+              {' '}
+              / {runnerCount}
+            </span>
+          </CardTitle>
+        </CardHeader>
+      </Card>
+      {canCreateProject ? (
+        <Card className="border-border/80 bg-card/90 py-5">
+          <CardHeader className="pb-0">
+            <div className="flex items-center justify-between">
+              <CardDescription className="text-xs font-medium">
+                GitHub installations
+              </CardDescription>
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/12 text-violet-400">
+                <GitBranch className="h-3.5 w-3.5" />
+              </div>
+            </div>
+            <CardTitle className="mt-1 font-mono text-3xl tracking-tight tabular-nums">
+              {installations.length}
+            </CardTitle>
+            {installations.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {installations.map((inst) => (
+                  <a
+                    key={inst.id}
+                    href={getConfigureUrl(inst)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
+                  >
+                    @{inst.accountLogin}
+                    <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </CardHeader>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function OverviewHeaderActions({
+  canCreateProject,
+  canLinkGitHub,
+  linkingGitHub,
+  onLinkGitHub,
+  onToggleCreate,
+  primaryConfigureUrl,
+}: {
+  canCreateProject: boolean;
+  canLinkGitHub: boolean;
+  linkingGitHub: boolean;
+  onLinkGitHub: () => void;
+  onToggleCreate: () => void;
+  primaryConfigureUrl: string | null;
+}) {
+  if (!canLinkGitHub && !canCreateProject) {
+    return null;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {canLinkGitHub && primaryConfigureUrl ? (
+        <Button asChild variant="outline" size="sm">
+          <a
+            href={primaryConfigureUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Settings2 className="mr-1.5 h-3.5 w-3.5" />
+            Configure on GitHub
+          </a>
+        </Button>
+      ) : null}
+      {canLinkGitHub ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onLinkGitHub}
+          disabled={linkingGitHub}
+        >
+          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+          Link GitHub App
+        </Button>
+      ) : null}
+      {canCreateProject ? (
+        <Button type="button" size="sm" onClick={onToggleCreate}>
+          <Plus className="mr-1.5 h-4 w-4" />
+          New project
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function ProjectsOverviewPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -95,6 +243,7 @@ function ProjectsOverviewPage() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
+  const [autoFilledName, setAutoFilledName] = useState('');
   const [repository, setRepository] = useState('');
   const [installationId, setInstallationId] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -137,6 +286,7 @@ function ProjectsOverviewPage() {
     onSuccess: async () => {
       setShowCreate(false);
       setName('');
+      setAutoFilledName('');
       setRepository('');
       setFormError(null);
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
@@ -235,6 +385,14 @@ function ProjectsOverviewPage() {
     );
   }
 
+  const primaryConfigureUrl = installations[0]
+    ? getConfigureUrl(installations[0])
+    : null;
+  const selectedInstallation = installations.find(
+    (inst) => inst.id === installationId,
+  );
+  const connectedRepoUrls = new Set(projects.map((project) => project.repoUrl));
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -244,38 +402,20 @@ function ProjectsOverviewPage() {
             Repositories connected to Umbra CI pipelines and encrypted secrets.
           </p>
         </div>
-        {canLinkGitHub || canCreateProject ? (
-          <div className="flex items-center gap-2">
-            {canLinkGitHub ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => linkGitHubMutation.mutate()}
-                disabled={linkGitHubMutation.isPending}
-              >
-                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                Link GitHub App
-              </Button>
-            ) : null}
-            {canCreateProject ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setFormError(null);
-                  if (!installationId && installations[0]) {
-                    setInstallationId(installations[0].id);
-                  }
-                  setShowCreate((prev) => !prev);
-                }}
-              >
-                <Plus className="mr-1.5 h-4 w-4" />
-                New project
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
+        <OverviewHeaderActions
+          canCreateProject={canCreateProject}
+          canLinkGitHub={canLinkGitHub}
+          linkingGitHub={linkGitHubMutation.isPending}
+          primaryConfigureUrl={primaryConfigureUrl}
+          onLinkGitHub={() => linkGitHubMutation.mutate()}
+          onToggleCreate={() => {
+            setFormError(null);
+            if (!installationId && installations[0]) {
+              setInstallationId(installations[0].id);
+            }
+            setShowCreate((prev) => !prev);
+          }}
+        />
       </div>
 
       {githubNotice ? (
@@ -298,68 +438,21 @@ function ProjectsOverviewPage() {
         </div>
       ) : null}
 
-      <div
-        className={`grid gap-4 ${canCreateProject ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
-      >
-        <Card className="border-border/80 bg-card/90 py-5">
-          <CardHeader className="pb-0">
-            <div className="flex items-center justify-between">
-              <CardDescription className="text-xs font-medium">
-                Projects
-              </CardDescription>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary">
-                <FolderGit2 className="h-3.5 w-3.5" />
-              </div>
-            </div>
-            <CardTitle className="mt-1 font-mono text-3xl tracking-tight tabular-nums">
-              {projects.length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="border-border/80 bg-card/90 py-5">
-          <CardHeader className="pb-0">
-            <div className="flex items-center justify-between">
-              <CardDescription className="text-xs font-medium">
-                Online org runners
-              </CardDescription>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-500">
-                <Cpu className="h-3.5 w-3.5" />
-              </div>
-            </div>
-            <CardTitle className="mt-1 font-mono text-3xl tracking-tight tabular-nums">
-              {onlineRunners}
-              <span className="text-lg font-normal text-muted-foreground">
-                {' '}
-                / {runners.length}
-              </span>
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        {canCreateProject ? (
-          <Card className="border-border/80 bg-card/90 py-5">
-            <CardHeader className="pb-0">
-              <div className="flex items-center justify-between">
-                <CardDescription className="text-xs font-medium">
-                  GitHub installations
-                </CardDescription>
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/12 text-violet-400">
-                  <GitBranch className="h-3.5 w-3.5" />
-                </div>
-              </div>
-              <CardTitle className="mt-1 font-mono text-3xl tracking-tight tabular-nums">
-                {installations.length}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-        ) : null}
-      </div>
+      <OverviewStats
+        canCreateProject={canCreateProject}
+        installations={installations}
+        onlineRunners={onlineRunners}
+        projectCount={projects.length}
+        runnerCount={runners.length}
+      />
 
       {showCreate && canCreateProject ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Connect a repository</CardTitle>
             <CardDescription>
-              Select a linked GitHub App installation and repository (`owner/repo`).
+              Choose a linked GitHub App installation, pick a repository from
+              the list (or type <code>owner/repo</code>), and name your project.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -372,32 +465,14 @@ function ProjectsOverviewPage() {
               }}
             >
               <div className="space-y-1.5">
-                <Label htmlFor="project-name">Project name</Label>
-                <Input
-                  id="project-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="api-service"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="project-repo">Repository</Label>
-                <Input
-                  id="project-repo"
-                  value={repository}
-                  onChange={(event) => setRepository(event.target.value)}
-                  placeholder="acme/api-service"
-                  className="font-mono"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
                 <Label htmlFor="project-install">GitHub installation</Label>
                 <select
                   id="project-install"
                   value={installationId}
-                  onChange={(event) => setInstallationId(event.target.value)}
+                  onChange={(event) => {
+                    setInstallationId(event.target.value);
+                    setRepository('');
+                  }}
                   className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
                   required
                 >
@@ -411,6 +486,37 @@ function ProjectsOverviewPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="project-repo">Repository</Label>
+                <RepoCombobox
+                  activeOrgId={activeOrgId}
+                  installationId={installationId}
+                  configureUrl={
+                    selectedInstallation
+                      ? getConfigureUrl(selectedInstallation)
+                      : primaryConfigureUrl
+                  }
+                  connectedRepoUrls={connectedRepoUrls}
+                  value={repository}
+                  onChange={setRepository}
+                  onSelectRepo={(repo) => {
+                    if (!name.trim() || name === autoFilledName) {
+                      setName(repo.name);
+                      setAutoFilledName(repo.name);
+                    }
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="project-name">Project name</Label>
+                <Input
+                  id="project-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="api-service"
+                  required
+                />
               </div>
               {formError ? (
                 <p className="text-xs text-destructive sm:col-span-3">

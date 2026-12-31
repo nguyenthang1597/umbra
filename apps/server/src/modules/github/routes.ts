@@ -2,7 +2,7 @@ import { config } from "@config";
 import { db } from "@deps/db";
 import { requireGitHub } from "@deps/github";
 import { schema } from "@libs/database";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
 
@@ -11,6 +11,7 @@ import {
   ConflictError,
   ForbiddenError,
   isUniqueViolation,
+  NotFoundError,
 } from "../../libs/errors";
 import { access } from "../../plugins/access";
 import { createInstallState, isValidInstallState } from "./state";
@@ -41,12 +42,51 @@ export const githubRoutes = new Elysia({ name: "github", prefix: "/github" })
   .get(
     "/installations",
     { orgPermission: { project: ["create"] } },
-    ({ organizationId }) =>
-      db.client
+    async ({ organizationId }) => {
+      const rows = await db.client
         .select(columns)
         .from(scmInstallations)
         .where(eq(scmInstallations.organizationId, organizationId))
-        .orderBy(asc(scmInstallations.accountLogin)),
+        .orderBy(asc(scmInstallations.accountLogin));
+      const webUrl = (config.github?.webUrl ?? "https://github.com").replace(
+        /\/+$/,
+        "",
+      );
+      return rows.map((row) => ({
+        accountLogin: row.accountLogin,
+        configureUrl: `${webUrl}/settings/installations/${row.installationId}`,
+        id: row.id,
+        installationId: row.installationId,
+        suspendedAt: row.suspendedAt,
+      }));
+    },
+  )
+  .get(
+    "/installations/:installationId/repositories",
+    {
+      orgPermission: { project: ["create"] },
+      params: z.object({ installationId: z.uuid() }),
+    },
+    async ({ organizationId, params }) => {
+      const [installation] = await db.client
+        .select(columns)
+        .from(scmInstallations)
+        .where(
+          and(
+            eq(scmInstallations.id, params.installationId),
+            eq(scmInstallations.organizationId, organizationId),
+          ),
+        );
+      if (!installation) {
+        throw new NotFoundError("GitHub installation not found");
+      }
+      if (installation.suspendedAt) {
+        throw new BadRequestError("The GitHub App installation is suspended");
+      }
+      return requireGitHub().client.listInstallationRepositories(
+        installation.installationId,
+      );
+    },
   )
   .get(
     "/install-url",
