@@ -1,0 +1,123 @@
+import { db } from "@deps/db";
+import { requireGitHub } from "@deps/github";
+import { cancelPipeline, triggerManually } from "@libs/ci";
+import { schema } from "@libs/database";
+import { and, asc, desc, eq } from "drizzle-orm";
+import Elysia from "elysia";
+import z from "zod";
+
+import { BadRequestError, NotFoundError } from "../../libs/errors";
+import { access } from "../../plugins/access";
+import { findProject } from "../projects/routes";
+
+const { jobs, pipelines } = schema;
+
+const projectParams = z.object({ projectId: z.uuid() });
+const pipelineParams = z.object({ pipelineId: z.uuid() });
+
+const columns = {
+  commitSha: pipelines.commitSha,
+  createdAt: pipelines.createdAt,
+  error: pipelines.error,
+  finishedAt: pipelines.finishedAt,
+  id: pipelines.id,
+  projectId: pipelines.projectId,
+  ref: pipelines.ref,
+  status: pipelines.status,
+  triggerType: pipelines.triggerType,
+  trust: pipelines.trust,
+};
+
+const REJECTIONS = {
+  no_pipeline_file: new BadRequestError("The ref has no pipeline file"),
+  project_not_found: new NotFoundError("Project not found"),
+  ref_not_found: new BadRequestError("No such branch or tag"),
+};
+
+export const pipelineRoutes = new Elysia({ name: "pipelines" })
+  .use(access)
+  .get(
+    "/projects/:projectId/pipelines",
+    { orgPermission: { pipeline: ["read"] }, params: projectParams },
+    async ({ organizationId, params }) => {
+      await findProject(organizationId, params.projectId);
+      return db.client
+        .select(columns)
+        .from(pipelines)
+        .where(eq(pipelines.projectId, params.projectId))
+        .orderBy(desc(pipelines.createdAt))
+        .limit(50);
+    },
+  )
+  .post(
+    "/projects/:projectId/pipelines",
+    {
+      body: z.strictObject({
+        ref: z
+          .string()
+          .max(255)
+          .regex(/^refs\/(heads|tags)\/./)
+          .optional(),
+      }),
+      orgPermission: { pipeline: ["trigger"] },
+      params: projectParams,
+    },
+    async ({ body, organizationId, params, set, userId }) => {
+      const result = await triggerManually(db.client, requireGitHub().client, {
+        organizationId,
+        projectId: params.projectId,
+        ref: body.ref,
+        userId,
+      });
+      if (!result.ok) {
+        throw REJECTIONS[result.reason];
+      }
+      set.status = 201;
+      return { error: result.error, id: result.pipelineId };
+    },
+  )
+  .get(
+    "/pipelines/:pipelineId",
+    { orgPermission: { pipeline: ["read"] }, params: pipelineParams },
+    async ({ organizationId, params }) => {
+      const [pipeline] = await db.client
+        .select(columns)
+        .from(pipelines)
+        .where(
+          and(
+            eq(pipelines.id, params.pipelineId),
+            eq(pipelines.organizationId, organizationId),
+          ),
+        );
+      if (!pipeline) {
+        throw new NotFoundError("Pipeline not found");
+      }
+      const found = await db.client
+        .select({
+          attempt: jobs.attempt,
+          finishedAt: jobs.finishedAt,
+          id: jobs.id,
+          name: jobs.name,
+          startedAt: jobs.startedAt,
+          status: jobs.status,
+        })
+        .from(jobs)
+        .where(eq(jobs.pipelineId, pipeline.id))
+        .orderBy(asc(jobs.name));
+      return { ...pipeline, jobs: found };
+    },
+  )
+  .post(
+    "/pipelines/:pipelineId/cancel",
+    { orgPermission: { pipeline: ["cancel"] }, params: pipelineParams },
+    async ({ organizationId, params, set }) => {
+      const found = await cancelPipeline(db.client, {
+        organizationId,
+        pipelineId: params.pipelineId,
+      });
+      if (!found) {
+        throw new NotFoundError("Pipeline not found");
+      }
+      set.status = 202;
+    },
+  );

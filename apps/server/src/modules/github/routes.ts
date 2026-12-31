@@ -1,0 +1,88 @@
+import { db } from "@deps/db";
+import { requireGitHub } from "@deps/github";
+import { schema } from "@libs/database";
+import { asc, eq } from "drizzle-orm";
+import Elysia from "elysia";
+import z from "zod";
+
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  isUniqueViolation,
+} from "../../libs/errors";
+import { access } from "../../plugins/access";
+import { createInstallState, isValidInstallState } from "./state";
+
+const { scmInstallations } = schema;
+
+const columns = {
+  accountLogin: scmInstallations.accountLogin,
+  id: scmInstallations.id,
+  installationId: scmInstallations.installationId,
+};
+
+export const githubRoutes = new Elysia({ name: "github", prefix: "/github" })
+  .use(access)
+  .get(
+    "/installations",
+    { orgPermission: { project: ["create"] } },
+    ({ organizationId }) =>
+      db.client
+        .select(columns)
+        .from(scmInstallations)
+        .where(eq(scmInstallations.organizationId, organizationId))
+        .orderBy(asc(scmInstallations.accountLogin)),
+  )
+  .get(
+    "/install-url",
+    { orgPermission: { organization: ["update"] } },
+    ({ organizationId, userId }) => ({
+      url: requireGitHub().client.installUrl(
+        createInstallState({ organizationId, userId }),
+      ),
+    }),
+  )
+  // Where GitHub sends the browser after the app is installed.
+  .get(
+    "/callback",
+    {
+      orgPermission: { organization: ["update"] },
+      query: z.object({
+        code: z.string().min(1),
+        installation_id: z.coerce.number().int().positive(),
+        state: z.string().min(1),
+      }),
+    },
+    async ({ organizationId, query, userId }) => {
+      const { client } = requireGitHub();
+      if (!isValidInstallState(query.state, { organizationId, userId })) {
+        throw new BadRequestError("Invalid or expired state");
+      }
+      const account = await client.verifyInstallationAdmin(
+        query.installation_id,
+        query.code,
+      );
+      if (!account) {
+        throw new ForbiddenError(
+          "You must administer the GitHub account to link it",
+        );
+      }
+
+      const [installation] = await db.client
+        .insert(scmInstallations)
+        .values({
+          accountLogin: account.accountLogin,
+          installationId: query.installation_id,
+          organizationId,
+        })
+        .returning(columns)
+        .catch((error) => {
+          if (isUniqueViolation(error)) {
+            throw new ConflictError("This installation is already linked");
+          }
+          throw error;
+        });
+      return installation;
+    },
+  );

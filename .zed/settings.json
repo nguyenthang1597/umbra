@@ -1,0 +1,52 @@
+{
+  "format_on_save": "on",
+  "languages": {
+    "JavaScript": {
+      "formatter": [
+        {
+          "external": {
+            "command": "bun",
+            "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"],
+          },
+        },
+        {
+          "code_action": "source.fixAll.oxc",
+        },
+      ],
+    },
+    "TypeScript": {
+      "formatter": [
+        {
+          "external": {
+            "command": "bun",
+            "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"],
+          },
+        },
+        {
+          "code_action": "source.fixAll.oxc",
+        },
+      ],
+    },
+    "TSX": {
+      "formatter": [
+        {
+          "external": {
+            "command": "bun",
+            "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"],
+          },
+        },
+        {
+          "code_action": "source.fixAll.oxc",
+        },
+      ],
+    },
+    "JSON": {
+      "formatter": {
+        "external": {
+          "command": "bun",
+          "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"],
+        },
+      },
+    },
+  },
+}

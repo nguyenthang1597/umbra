@@ -1,0 +1,21 @@
+{
+  "name": "@libs/database",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "db:generate": "bun --env-file=../../.env run --bun drizzle-kit generate",
+    "db:migrate": "bun --env-file=../../.env run --bun drizzle-kit migrate",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "drizzle-orm": "catalog:"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^1.0.0-rc.6"
+  }
+}

@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test";
+import { createHmac } from "node:crypto";
+
+import { githubConfigFromEnv } from "./config";
+import { toRepositoryEvent, verifySignature } from "./webhook";
+
+const sha = "a".repeat(40);
+const base = {
+  installation: { id: 1 },
+  repository: { full_name: "acme/app", id: 2 },
+};
+const push = {
+  ...base,
+  deleted: false,
+  head_commit: { id: sha },
+  ref: "refs/tags/v1",
+};
+const pullRequest = (repo: { id: number } | null, action = "opened") => ({
+  ...base,
+  action,
+  pull_request: { head: { repo, sha }, number: 3 },
+});
+
+test("verifySignature accepts only the matching HMAC", () => {
+  const signature = `sha256=${createHmac("sha256", "key").update("body").digest("hex")}`;
+
+  expect(verifySignature("body", signature, "key")).toBe(true);
+  expect(verifySignature("body ", signature, "key")).toBe(false);
+  expect(verifySignature("body", signature, "other")).toBe(false);
+  expect(verifySignature("body", "sha256=00", "key")).toBe(false);
+  expect(verifySignature("body", null, "key")).toBe(false);
+});
+
+describe("toRepositoryEvent", () => {
+  test("trusts a push and runs the commit, not the tag object", () => {
+    expect(
+      toRepositoryEvent("push", { ...push, after: "b".repeat(40) }),
+    ).toMatchObject({ commitSha: sha, ref: "refs/tags/v1", trust: "trusted" });
+  });
+
+  test.each([
+    ["a deleted ref", { ...push, deleted: true, head_commit: null }],
+    ["a ref outside branches and tags", { ...push, ref: "refs/notes/x" }],
+    ["a malformed payload", {}],
+  ])("ignores %s", (_name, payload) => {
+    expect(toRepositoryEvent("push", payload)).toBeNull();
+  });
+
+  test.each([
+    ["a fork", { id: 9 }],
+    ["a deleted fork", null],
+  ])("does not trust a pull request from %s", (_name, repo) => {
+    expect(toRepositoryEvent("pull_request", pullRequest(repo))).toMatchObject({
+      pullRequestNumber: 3,
+      ref: "refs/pull/3/head",
+      trust: "untrusted",
+    });
+  });
+
+  test("leaves same-repository and closed pull requests alone", () => {
+    expect(
+      toRepositoryEvent("pull_request", pullRequest({ id: 2 })),
+    ).toBeNull();
+    expect(
+      toRepositoryEvent("pull_request", pullRequest({ id: 9 }, "closed")),
+    ).toBeNull();
+  });
+});
+
+describe("githubConfigFromEnv", () => {
+  test("is absent when no app variable is set", () => {
+    expect(
+      githubConfigFromEnv({ GITHUB_APP_ID: "", GITHUB_URL: "https://x.test" }),
+    ).toBeUndefined();
+  });
+
+  test("rejects a partly configured app", () => {
+    expect(() => githubConfigFromEnv({ GITHUB_APP_ID: "1" })).toThrow();
+  });
+});

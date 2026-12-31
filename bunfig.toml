@@ -1,0 +1,11 @@
+[fmt]
+printWidth = 80
+semi = true
+
+[lint]
+typeAware = true
+
+[lint.categories]
+suspicious = "error"
+perf = "error"
+correctness = "error"

@@ -1,0 +1,20 @@
+{
+  "name": "@umbra/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@libs/ci": "workspace:*",
+    "@libs/database": "workspace:*",
+    "@libs/events": "workspace:*",
+    "@libs/github": "workspace:*",
+    "@libs/logger": "workspace:*",
+    "@libs/queue": "workspace:*",
+    "zod": "catalog:"
+  }
+}

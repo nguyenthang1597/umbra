@@ -1,0 +1,16 @@
+{
+  "name": "@libs/events",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./jobs": "./src/jobs/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@libs/queue": "workspace:*",
+    "zod": "catalog:"
+  }
+}

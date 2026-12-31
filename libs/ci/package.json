@@ -1,0 +1,18 @@
+{
+  "name": "@libs/ci",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@libs/database": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "yaml": "^2.9.1",
+    "zod": "catalog:"
+  }
+}
