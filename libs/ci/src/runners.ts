@@ -10,7 +10,17 @@ import {
   scmInstallations,
   secrets,
 } from "@libs/database/schema";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 
 import { fullNameOf, type Scm } from "./scm";
@@ -220,6 +230,36 @@ export const touchRunnerHeartbeat = async (db: Database, runnerId: string) => {
   return Boolean(updated);
 };
 
+export const DEFAULT_RUNNER_STALE_SECONDS = 60;
+
+const staleRunnerCondition = (staleSeconds: number) =>
+  or(
+    isNull(runners.lastHeartbeatAt),
+    sql`${runners.lastHeartbeatAt} < now() - make_interval(secs => ${staleSeconds})`,
+  );
+
+/** Marks non-revoked ONLINE runners whose heartbeat has gone stale as OFFLINE. */
+export const sweepStaleRunners = async (
+  db: Database,
+  staleSeconds = DEFAULT_RUNNER_STALE_SECONDS,
+) => {
+  const updated = await db
+    .update(runners)
+    .set({
+      status: "OFFLINE",
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(runners.status, "ONLINE"),
+        isNull(runners.revokedAt),
+        staleRunnerCondition(staleSeconds),
+      ),
+    )
+    .returning({ id: runners.id });
+  return updated.length;
+};
+
 const publicRunnerColumns = {
   createdAt: runners.createdAt,
   id: runners.id,
@@ -248,9 +288,20 @@ const matchingRunnerScope = (filter: RunnerScopeFilter) =>
         eq(runners.organizationId, filter.organizationId),
       );
 
-export const listRunners = (db: Database, filter: RunnerScopeFilter) =>
+export const listRunners = (
+  db: Database,
+  filter: RunnerScopeFilter,
+  staleSeconds = DEFAULT_RUNNER_STALE_SECONDS,
+) =>
   db
-    .select(publicRunnerColumns)
+    .select({
+      ...publicRunnerColumns,
+      status: sql<(typeof runners.$inferSelect)["status"]>`CASE
+        WHEN ${runners.status} = 'ONLINE' AND (${runners.lastHeartbeatAt} IS NULL OR ${runners.lastHeartbeatAt} < now() - make_interval(secs => ${staleSeconds}))
+        THEN 'OFFLINE'::runner_status
+        ELSE ${runners.status}
+      END`,
+    })
     .from(runners)
     .where(matchingRunnerScope(filter))
     .orderBy(desc(runners.createdAt));

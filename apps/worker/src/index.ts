@@ -4,6 +4,7 @@ import {
   reportStatuses,
   runRetentionPass,
   sweepJobs,
+  sweepStaleRunners,
 } from "@libs/ci";
 import { createDb } from "@libs/database";
 import { EMAIL_VERIFICATION_JOB } from "@libs/events/jobs";
@@ -108,6 +109,13 @@ const loops = [
       }
       if (queued.length > 0) {
         await publishJobWakeup(redis);
+      }
+      const offlinedRunners = await sweepStaleRunners(database.client);
+      if (offlinedRunners > 0) {
+        logger.info(
+          { count: offlinedRunners },
+          "Marked stale runners offline",
+        );
       }
     },
     SWEEP_INTERVAL_MS,

@@ -12,6 +12,7 @@ import {
   type RetentionObjectStore,
   runRetentionPass,
 } from "./retention";
+import { listRunners, sweepStaleRunners } from "./runners";
 
 describe("parseRetentionConfig", () => {
   test("provides defaults and validates positive integers", () => {
@@ -240,5 +241,65 @@ describe.skipIf(!pgUrl)("retention & metrics against real PostgreSQL", () => {
         ]),
       );
     expect(deliveriesAfter).toEqual([{ deliveryId: freshDelivery }]);
+  });
+
+  test("marks stale ONLINE runners OFFLINE in listRunners and sweepStaleRunners", async () => {
+    const orgId = Bun.randomUUIDv7();
+    organizations.push(orgId);
+    await db
+      .insert(schema.organization)
+      .values({ createdAt: new Date(), id: orgId, name: orgId, slug: orgId });
+
+    const staleId = Bun.randomUUIDv7();
+    const freshId = Bun.randomUUIDv7();
+    const staleDate = new Date(Date.now() - 180_000);
+    const freshDate = new Date();
+
+    await db.insert(schema.runners).values([
+      {
+        id: staleId,
+        isOneShot: false,
+        isolationTier: "dind-rootless",
+        labels: ["os:linux", "arch:amd64"],
+        lastHeartbeatAt: staleDate,
+        name: "stale-runner",
+        organizationId: orgId,
+        provider: "vps",
+        scope: "organization",
+        status: "ONLINE",
+        tokenHash: `stale-${staleId}`,
+      },
+      {
+        id: freshId,
+        isOneShot: false,
+        isolationTier: "dind-rootless",
+        labels: ["os:linux", "arch:amd64"],
+        lastHeartbeatAt: freshDate,
+        name: "fresh-runner",
+        organizationId: orgId,
+        provider: "vps",
+        scope: "organization",
+        status: "ONLINE",
+        tokenHash: `fresh-${freshId}`,
+      },
+    ]);
+
+    const listed = await listRunners(
+      db,
+      { organizationId: orgId, scope: "organization" },
+      60,
+    );
+    expect(listed.find((r) => r.id === staleId)?.status).toBe("OFFLINE");
+    expect(listed.find((r) => r.id === freshId)?.status).toBe("ONLINE");
+
+    const swept = await sweepStaleRunners(db, 60);
+    expect(swept).toBeGreaterThanOrEqual(1);
+
+    const stored = await db
+      .select({ id: schema.runners.id, status: schema.runners.status })
+      .from(schema.runners)
+      .where(inArray(schema.runners.id, [staleId, freshId]));
+    expect(stored.find((r) => r.id === staleId)?.status).toBe("OFFLINE");
+    expect(stored.find((r) => r.id === freshId)?.status).toBe("ONLINE");
   });
 });
