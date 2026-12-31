@@ -31,7 +31,7 @@ import {
 } from '#/components/ui/card';
 import { Input } from '#/components/ui/input';
 import { Label } from '#/components/ui/label';
-import { api, type SecretMetadata } from '#/lib/api';
+import { api, type PipelineSummary, type SecretMetadata } from '#/lib/api';
 import { usePermissions } from '#/lib/permissions';
 
 export const Route = createFileRoute('/projects/$projectId')({
@@ -227,11 +227,77 @@ function ProjectSettingsTab({
   );
 }
 
+function ProjectPipelinesTab({ pipelines }: { pipelines: PipelineSummary[] }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs">
+      {pipelines.length === 0 ? (
+        <div className="p-10 text-center text-sm text-muted-foreground">
+          No pipelines have run yet. Push a commit with{' '}
+          <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+            .umbra/pipeline.yml
+          </code>{' '}
+          or trigger a run above.
+        </div>
+      ) : (
+        <div className="divide-y divide-border/70">
+          {pipelines.map((pipeline) => (
+            <Link
+              key={pipeline.id}
+              to="/pipelines/$pipelineId"
+              params={{ pipelineId: pipeline.id }}
+              className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-accent/35"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <StatusBadge status={pipeline.status} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                    <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-xs">
+                      <GitBranch className="h-3 w-3 text-primary" />
+                      {shortRef(pipeline.ref)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                      <GitCommitHorizontal className="h-3.5 w-3.5" />
+                      {shortSha(pipeline.commitSha)}
+                    </span>
+                    <TrustBadge trust={pipeline.trust} />
+                  </div>
+                  {pipeline.error ? (
+                    <p className="mt-1 truncate text-xs text-destructive">
+                      {pipeline.error}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                <span className="rounded-md bg-muted/60 px-2 py-0.5 capitalize">
+                  {pipeline.triggerType.replace('_', ' ')}
+                </span>
+                <LiveDuration
+                  startedAt={pipeline.createdAt}
+                  finishedAt={pipeline.finishedAt}
+                  active={
+                    pipeline.status === 'PENDING' ||
+                    pipeline.status === 'RUNNING'
+                  }
+                  className="text-foreground/90"
+                />
+                <span className="hidden sm:inline">
+                  {new Date(pipeline.createdAt).toLocaleString()}
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProjectDetailPage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { can } = usePermissions();
+  const { activeOrgId, can } = usePermissions();
 
   const canTriggerPipeline = can({ pipeline: ['trigger'] });
   const canCreateSecret = can({ secret: ['create'] });
@@ -256,20 +322,25 @@ function ProjectDetailPage() {
   const [settingsError, setSettingsError] = useState<string | null>(null);
 
   const projectQuery = useQuery({
+    enabled: Boolean(activeOrgId),
     queryFn: () => api.getProject(projectId),
-    queryKey: ['project', projectId],
+    queryKey: ['project', activeOrgId, projectId],
+    retry: false,
   });
 
+  const hasProject = Boolean(activeOrgId && projectQuery.data);
+
   const pipelinesQuery = useQuery({
+    enabled: hasProject,
     queryFn: () => api.listPipelines(projectId),
-    queryKey: ['project-pipelines', projectId],
+    queryKey: ['project-pipelines', activeOrgId, projectId],
     refetchInterval: 5000,
   });
 
   const secretsQuery = useQuery({
-    enabled: tab === 'secrets',
+    enabled: hasProject && tab === 'secrets',
     queryFn: () => api.listSecrets(projectId),
-    queryKey: ['project-secrets', projectId],
+    queryKey: ['project-secrets', activeOrgId, projectId],
   });
 
   const triggerMutation = useMutation({
@@ -290,7 +361,7 @@ function ProjectDetailPage() {
       setTriggerError(null);
       setTriggerRef('');
       await queryClient.invalidateQueries({
-        queryKey: ['project-pipelines', projectId],
+        queryKey: ['project-pipelines', activeOrgId, projectId],
       });
       await navigate({ params: { pipelineId: id }, to: '/pipelines/$pipelineId' });
     },
@@ -312,7 +383,7 @@ function ProjectDetailPage() {
       setSecretValue('');
       setSecretError(null);
       await queryClient.invalidateQueries({
-        queryKey: ['project-secrets', projectId],
+        queryKey: ['project-secrets', activeOrgId, projectId],
       });
     },
   });
@@ -330,7 +401,7 @@ function ProjectDetailPage() {
       setRotateValue('');
       setSecretError(null);
       await queryClient.invalidateQueries({
-        queryKey: ['project-secrets', projectId],
+        queryKey: ['project-secrets', activeOrgId, projectId],
       });
     },
   });
@@ -339,7 +410,7 @@ function ProjectDetailPage() {
     mutationFn: (key: string) => api.deleteSecret(projectId, key),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: ['project-secrets', projectId],
+        queryKey: ['project-secrets', activeOrgId, projectId],
       });
     },
   });
@@ -357,7 +428,9 @@ function ProjectDetailPage() {
     },
     onSuccess: async () => {
       setSettingsError(null);
-      await queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+      await queryClient.invalidateQueries({
+        queryKey: ['project', activeOrgId, projectId],
+      });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
   });
@@ -374,7 +447,7 @@ function ProjectDetailPage() {
     return <p className="text-sm text-muted-foreground">Loading project...</p>;
   }
 
-  const project = projectQuery.data;
+  const project = projectQuery.isError ? undefined : projectQuery.data;
   if (!project) {
     return (
       <div className="space-y-4">
@@ -485,67 +558,7 @@ function ProjectDetailPage() {
       </div>
 
       {activeTab === 'pipelines' ? (
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs">
-          {pipelines.length === 0 ? (
-            <div className="p-10 text-center text-sm text-muted-foreground">
-              No pipelines have run yet. Push a commit with{' '}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                .umbra/pipeline.yml
-              </code>{' '}
-              or trigger a run above.
-            </div>
-          ) : (
-            <div className="divide-y divide-border/70">
-              {pipelines.map((pipeline) => (
-                <Link
-                  key={pipeline.id}
-                  to="/pipelines/$pipelineId"
-                  params={{ pipelineId: pipeline.id }}
-                  className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-accent/35"
-                >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <StatusBadge status={pipeline.status} />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-xs">
-                          <GitBranch className="h-3 w-3 text-primary" />
-                          {shortRef(pipeline.ref)}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                          <GitCommitHorizontal className="h-3.5 w-3.5" />
-                          {shortSha(pipeline.commitSha)}
-                        </span>
-                        <TrustBadge trust={pipeline.trust} />
-                      </div>
-                      {pipeline.error ? (
-                        <p className="mt-1 truncate text-xs text-destructive">
-                          {pipeline.error}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <span className="rounded-md bg-muted/60 px-2 py-0.5 capitalize">
-                      {pipeline.triggerType.replace('_', ' ')}
-                    </span>
-                    <LiveDuration
-                      startedAt={pipeline.createdAt}
-                      finishedAt={pipeline.finishedAt}
-                      active={
-                        pipeline.status === 'PENDING' ||
-                        pipeline.status === 'RUNNING'
-                      }
-                      className="text-foreground/90"
-                    />
-                    <span className="hidden sm:inline">
-                      {new Date(pipeline.createdAt).toLocaleString()}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
+        <ProjectPipelinesTab pipelines={pipelines} />
       ) : null}
 
       {activeTab === 'secrets' ? (

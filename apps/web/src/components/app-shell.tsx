@@ -60,10 +60,25 @@ export function AppShell({ children, session }: AppShellProps) {
     queryFn: async () => unwrapAuthResult(await authClient.organization.list()),
     queryKey: ['organizations'],
   });
+  const { refetch: refetchSession } = authClient.useSession();
   const { role: activeOrgRole } = usePermissions();
   const isPlatformAdmin = isPlatformAdminRole(session.user.role);
 
   const activeOrgId = session.session.activeOrganizationId ?? '';
+
+  const resetTenantState = async () => {
+    await refetchSession();
+    queryClient.removeQueries({
+      predicate: (query) => query.queryKey[0] !== 'organizations',
+    });
+    if (
+      pathname.startsWith('/projects/') ||
+      pathname.startsWith('/pipelines/')
+    ) {
+      await navigate({ to: '/' });
+    }
+    await queryClient.invalidateQueries();
+  };
 
   const switchOrgMutation = useMutation({
     mutationFn: async (organizationId: string) =>
@@ -71,7 +86,7 @@ export function AppShell({ children, session }: AppShellProps) {
         await authClient.organization.setActive({ organizationId }),
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries();
+      await resetTenantState();
     },
   });
 
@@ -99,7 +114,7 @@ export function AppShell({ children, session }: AppShellProps) {
       setOrgName('');
       setOrgSlug('');
       setOrgError(null);
-      await queryClient.invalidateQueries();
+      await resetTenantState();
     },
   });
 
@@ -305,7 +320,10 @@ export function AppShell({ children, session }: AppShellProps) {
       </aside>
 
       <main className="bg-ambient-glow min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+        <div
+          key={activeOrgId || 'no-org'}
+          className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8"
+        >
           {children}
         </div>
       </main>
