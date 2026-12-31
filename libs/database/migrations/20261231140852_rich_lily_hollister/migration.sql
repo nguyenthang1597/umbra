@@ -1,0 +1,1 @@
+ALTER TABLE "scm_installations" ADD COLUMN "suspended_at" timestamp with time zone;

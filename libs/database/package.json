@@ -10,12 +10,15 @@
   "scripts": {
     "db:generate": "bun --env-file=../../.env run --bun drizzle-kit generate",
     "db:migrate": "bun --env-file=../../.env run --bun drizzle-kit migrate",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {
-    "drizzle-kit": "^1.0.0-rc.6"
+    "drizzle-kit": "1.0.0-rc.6",
+    "oxlint": "^1.100.0"
   }
 }

@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 
 import { githubConfigFromEnv } from "./config";
-import { toRepositoryEvent, verifySignature } from "./webhook";
+import {
+  toInstallationEvent,
+  toRepositoryEvent,
+  verifySignature,
+} from "./webhook";
 
 const sha = "a".repeat(40);
 const base = {
@@ -36,6 +40,21 @@ describe("toRepositoryEvent", () => {
     expect(
       toRepositoryEvent("push", { ...push, after: "b".repeat(40) }),
     ).toMatchObject({ commitSha: sha, ref: "refs/tags/v1", trust: "trusted" });
+  });
+
+  test("accepts 64-character SHA-256 commit OIDs", () => {
+    const sha256 = "c".repeat(64);
+    expect(
+      toRepositoryEvent("push", {
+        ...push,
+        head_commit: { id: sha256 },
+        ref: "refs/heads/main",
+      }),
+    ).toMatchObject({
+      commitSha: sha256,
+      ref: "refs/heads/main",
+      trust: "trusted",
+    });
   });
 
   test.each([
@@ -76,5 +95,34 @@ describe("githubConfigFromEnv", () => {
 
   test("rejects a partly configured app", () => {
     expect(() => githubConfigFromEnv({ GITHUB_APP_ID: "1" })).toThrow();
+  });
+});
+
+describe("toInstallationEvent", () => {
+  test.each(["deleted", "suspend", "unsuspend"] as const)(
+    "parses installation %s",
+    (action) => {
+      expect(
+        toInstallationEvent("installation", {
+          action,
+          installation: { id: 42 },
+        }),
+      ).toEqual({ action, installationId: 42 });
+    },
+  );
+
+  test("ignores unrelated installation actions and events", () => {
+    expect(
+      toInstallationEvent("installation", {
+        action: "created",
+        installation: { id: 42 },
+      }),
+    ).toBeNull();
+    expect(
+      toInstallationEvent("push", {
+        action: "deleted",
+        installation: { id: 42 },
+      }),
+    ).toBeNull();
   });
 });

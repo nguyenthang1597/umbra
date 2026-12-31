@@ -5,7 +5,7 @@ const AppSchema = z.object({
   // Env files often hold the PEM on one line, with literal "\n".
   GITHUB_APP_PRIVATE_KEY: z
     .string()
-    .transform((value) => value.replaceAll("\\n", "\n")),
+    .transform((value) => value.replaceAll(String.raw`\n`, "\n")),
   GITHUB_APP_SLUG: z.string(),
   GITHUB_CLIENT_ID: z.string(),
   GITHUB_CLIENT_SECRET: z.string(),

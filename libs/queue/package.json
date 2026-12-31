@@ -7,11 +7,16 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "bullmq": "^6.9.11",
     "ioredis": "catalog:",
     "zod": "catalog:"
+  },
+  "devDependencies": {
+    "oxlint": "^1.100.0"
   }
 }

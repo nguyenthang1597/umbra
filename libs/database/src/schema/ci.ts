@@ -108,6 +108,7 @@ export const scmInstallations = pgTable(
       .notNull()
       .unique(),
     organizationId: organizationId(),
+    suspendedAt: at("suspended_at"),
   },
   (table) => [
     unique("scm_installations_tenant_key").on(table.organizationId, table.id),
@@ -195,6 +196,7 @@ export const runners = pgTable(
       onDelete: "cascade",
     }),
     provider: runnerProvider("provider").notNull(),
+    revokedAt: at("revoked_at"),
     scope: runnerScope("scope").notNull(),
     status: runnerStatus("status").default("OFFLINE").notNull(),
     tokenHash: text("token_hash").notNull().unique(),
@@ -253,7 +255,7 @@ export const jobs = pgTable(
     queuedAt: at("queued_at"),
     requiredTags: text("required_tags").array().default([]).notNull(),
     // Not tenant-constrained: global runners have no organization. The claim
-    // query is what keeps a job on an eligible runner.
+    // Query is what keeps a job on an eligible runner.
     runnerId: uuid("runner_id").references(() => runners.id, {
       onDelete: "set null",
     }),

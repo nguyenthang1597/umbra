@@ -1,6 +1,9 @@
-import type { CheckRun, Repository, Scm } from "@libs/ci";
-
-import { PIPELINE_PATH } from "@libs/ci";
+import {
+  type CheckRun,
+  PIPELINE_PATH,
+  type Repository,
+  type Scm,
+} from "@libs/ci";
 import { createSign } from "node:crypto";
 import z from "zod";
 
@@ -10,9 +13,9 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_SUMMARY = 60_000;
 
 export class GitHubError extends Error {
-  readonly upstreamStatus: number;
+  public readonly upstreamStatus: number;
 
-  constructor(status: number, method: string, path: string) {
+  public constructor(status: number, method: string, path: string) {
     super(`GitHub answered ${status} to ${method} ${path}`);
     this.name = "GitHubError";
     // Not `status`: the server would answer its own client with it.
@@ -51,7 +54,7 @@ const safePath = (path: string) => {
   if (segments.some((s) => s === "" || s === "." || s === "..")) {
     return;
   }
-  return segments.map(encodeURIComponent).join("/");
+  return segments.map((segment) => encodeURIComponent(segment)).join("/");
 };
 
 const base64Url = (value: object) =>
@@ -148,6 +151,10 @@ export const createGitHub = (config: GitHubConfig) => {
       return z.object({ id: z.number() }).parse(await response!.json()).id;
     },
 
+    createCloneToken(repository) {
+      return repositoryToken(repository, { contents: "read" });
+    },
+
     async readPipelineFile(repository, commitSha) {
       const token = await repositoryToken(repository, { contents: "read" });
       const response = await request(
@@ -200,7 +207,7 @@ export const createGitHub = (config: GitHubConfig) => {
       return null;
     }
     // An installation token can read any public repository, so ask which
-    // installation the repository belongs to.
+    // Installation the repository belongs to.
     const installed = await request(`/repos/${path}/installation`, {
       missing: [404],
       token: appToken(),

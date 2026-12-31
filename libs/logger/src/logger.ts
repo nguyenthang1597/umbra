@@ -50,3 +50,9 @@ export const createLogger = (options: CreateLoggerOptions): Logger => {
 };
 
 export type AppLogger = Logger;
+
+/** Canonical structured log fields for job execution, streaming, and sweeping. */
+export const jobLogContext = (jobId: string, attempt: number) => ({
+  attempt,
+  job_id: jobId,
+});

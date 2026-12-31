@@ -1,0 +1,170 @@
+syntax = "proto3";
+
+package umbra.runner.v1;
+
+option go_package = "umbra/agent/internal/proto/runnerv1;runnerv1";
+
+enum Provider {
+  PROVIDER_UNSPECIFIED = 0;
+  PROVIDER_LOCAL = 1;
+  PROVIDER_VPS = 2;
+  PROVIDER_EC2 = 3;
+}
+
+enum IsolationTier {
+  ISOLATION_TIER_UNSPECIFIED = 0;
+  ISOLATION_TIER_DIND_VM = 1;
+  ISOLATION_TIER_DIND_SYSBOX = 2;
+  ISOLATION_TIER_DIND_ROOTLESS = 3;
+}
+
+enum TrustLevel {
+  TRUST_LEVEL_UNSPECIFIED = 0;
+  TRUST_LEVEL_TRUSTED = 1;
+  TRUST_LEVEL_UNTRUSTED = 2;
+}
+
+enum LeaseAction {
+  LEASE_ACTION_UNSPECIFIED = 0;
+  LEASE_ACTION_CONTINUE = 1;
+  LEASE_ACTION_CANCEL = 2;
+  LEASE_ACTION_ABORT = 3;
+}
+
+enum JobOutcome {
+  JOB_OUTCOME_UNSPECIFIED = 0;
+  JOB_OUTCOME_SUCCEEDED = 1;
+  JOB_OUTCOME_FAILED = 2;
+  JOB_OUTCOME_CANCELED = 3;
+  JOB_OUTCOME_INFRASTRUCTURE_FAILURE = 4;
+}
+
+message HostInfo {
+  uint32 cpu_cores = 1;
+  uint64 memory_bytes = 2;
+  uint64 disk_bytes = 3;
+  string docker_version = 4;
+  string ec2_instance_id = 5;
+}
+
+message RegisterRunnerRequest {
+  string registration_token = 1;
+  string name = 2;
+  string os = 3;
+  string arch = 4;
+  Provider provider = 5;
+  IsolationTier isolation_tier = 6;
+  bool is_one_shot = 7;
+  repeated string custom_labels = 8;
+  HostInfo host = 9;
+}
+
+message RegisterRunnerResponse {
+  string runner_id = 1;
+  string runner_token = 2;
+  repeated string labels = 3;
+  uint32 heartbeat_interval_seconds = 4;
+  uint32 lease_seconds = 5;
+}
+
+message ClaimJobRequest {
+  uint32 wait_seconds = 1;
+}
+
+message JobStep {
+  string name = 1;
+  string image = 2;
+  string run = 3;
+}
+
+message BuildCacheConfig {
+  string registry_url = 1;
+  string token = 2;
+  repeated string read_repositories = 3;
+  string write_repository = 4;
+}
+
+message JobAssignment {
+  string job_id = 1;
+  uint32 attempt = 2;
+  string pipeline_id = 3;
+  string project_id = 4;
+  string job_name = 5;
+  string repo_url = 6;
+  string commit_sha = 7;
+  string ref = 8;
+  TrustLevel trust = 9;
+  uint32 timeout_seconds = 10;
+  repeated JobStep steps = 11;
+  map<string, string> secrets = 12;
+  repeated string artifact_paths = 13;
+  string scm_token = 14;
+  uint64 max_log_bytes = 15;
+  uint64 max_artifact_bytes = 16;
+  optional BuildCacheConfig cache = 17;
+}
+
+message ClaimJobResponse {
+  optional JobAssignment job = 1;
+}
+
+message HeartbeatRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+}
+
+message HeartbeatResponse {
+  LeaseAction action = 1;
+  int64 lease_expires_at_unix = 2;
+}
+
+message AppendLogRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+  uint64 seq = 3;
+  bytes data = 4;
+  string step_name = 5;
+  int64 timestamp_ms = 6;
+}
+
+message AppendLogResponse {
+  LeaseAction action = 1;
+  uint64 accepted_bytes = 2;
+  bool truncated = 3;
+}
+
+message CreateArtifactUploadRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+  string name = 3;
+  uint64 size_bytes = 4;
+  string content_type = 5;
+}
+
+message CreateArtifactUploadResponse {
+  string artifact_id = 1;
+  string upload_url = 2;
+  string object_key = 3;
+  int64 expires_at_unix = 4;
+}
+
+message ReportJobResultRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+  JobOutcome outcome = 3;
+  int32 exit_code = 4;
+  string failure_reason = 5;
+}
+
+message ReportJobResultResponse {
+  bool accepted = 1;
+}
+
+service RunnerService {
+  rpc RegisterRunner(RegisterRunnerRequest) returns (RegisterRunnerResponse);
+  rpc ClaimJob(ClaimJobRequest) returns (ClaimJobResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc AppendLog(AppendLogRequest) returns (AppendLogResponse);
+  rpc CreateArtifactUpload(CreateArtifactUploadRequest) returns (CreateArtifactUploadResponse);
+  rpc ReportJobResult(ReportJobResultRequest) returns (ReportJobResultResponse);
+}

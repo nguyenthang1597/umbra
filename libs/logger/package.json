@@ -7,12 +7,15 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "pino": "^10.4.0"
   },
   "devDependencies": {
-    "pino-pretty": "^13.2.0"
+    "pino-pretty": "^13.2.0",
+    "oxlint": "^1.100.0"
   }
 }

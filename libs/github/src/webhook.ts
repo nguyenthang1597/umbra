@@ -1,4 +1,4 @@
-import type { RepositoryEvent } from "@libs/ci";
+import type { InstallationEvent, RepositoryEvent } from "@libs/ci";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import z from "zod";
@@ -15,7 +15,7 @@ export const verifySignature = (
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 };
 
-const sha = z.string().regex(/^[0-9a-f]{40}$/);
+const sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const repository = z.object({ full_name: z.string(), id: z.number() });
 const installation = z.object({ id: z.number() });
 
@@ -43,6 +43,29 @@ const PullRequestSchema = z.object({
 });
 
 const PULL_REQUEST_ACTIONS = new Set(["opened", "reopened", "synchronize"]);
+
+const InstallationEventSchema = z.object({
+  action: z.enum(["deleted", "suspend", "unsuspend"]),
+  installation,
+});
+
+/** Parses GitHub `installation` lifecycle webhooks (uninstalled, suspended, unsuspended). */
+export const toInstallationEvent = (
+  eventName: string | null | undefined,
+  payload: unknown,
+): InstallationEvent | null => {
+  if (eventName !== "installation") {
+    return null;
+  }
+  const event = InstallationEventSchema.safeParse(payload).data;
+  if (!event) {
+    return null;
+  }
+  return {
+    action: event.action,
+    installationId: event.installation.id,
+  };
+};
 
 const target = (value: {
   installation: { id: number };

@@ -10,6 +10,22 @@ const url = process.env.TEST_DATABASE_URL;
 
 const connect = (connectionString: string) => createDb(connectionString, {});
 
+const jobValues = (organizationId: string, pipelineId: string) => ({
+  name: Bun.randomUUIDv7(),
+  organizationId,
+  pipelineId,
+  requiredTags: ["os:linux"],
+  spec: { artifactPaths: [], secrets: [], steps: [] },
+});
+
+const expectViolation = async (query: PromiseLike<unknown>, name: string) => {
+  const error = await Promise.resolve(query).then(
+    () => null,
+    (error_: unknown) => error_,
+  );
+  expect(error).toHaveProperty("cause.constraint", name);
+};
+
 describe.skipIf(!url)("CI schema constraints", () => {
   let database: ReturnType<typeof connect>;
   let db: ReturnType<typeof connect>["client"];
@@ -42,14 +58,6 @@ describe.skipIf(!url)("CI schema constraints", () => {
     return pipeline!;
   };
 
-  const jobValues = (organizationId: string, pipelineId: string) => ({
-    name: Bun.randomUUIDv7(),
-    organizationId,
-    pipelineId,
-    requiredTags: ["os:linux"],
-    spec: { artifactPaths: [], secrets: [], steps: [] },
-  });
-
   const insertJob = async (organizationId: string) => {
     const project = await insertProject(organizationId);
     const pipeline = await insertPipeline(organizationId, project.id);
@@ -58,14 +66,6 @@ describe.skipIf(!url)("CI schema constraints", () => {
       .values(jobValues(organizationId, pipeline.id))
       .returning();
     return job!;
-  };
-
-  const expectViolation = async (query: PromiseLike<unknown>, name: string) => {
-    const error = await Promise.resolve(query).then(
-      () => undefined,
-      (reason: unknown) => reason,
-    );
-    expect(error).toHaveProperty("cause.constraint", name);
   };
 
   beforeAll(async () => {

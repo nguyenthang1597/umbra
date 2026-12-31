@@ -7,9 +7,14 @@
     "./permissions": "./src/permissions.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "better-auth": "catalog:"
+  },
+  "devDependencies": {
+    "oxlint": "^1.100.0"
   }
 }

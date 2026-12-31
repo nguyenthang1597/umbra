@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "umbra-dev",
+      "credentials": [
+        {
+          "accessKey": "umbra-dev-key",
+          "secretKey": "umbra-dev-secret"
+        }
+      ],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    }
+  ]
+}

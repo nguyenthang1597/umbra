@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d0923808-46f2-44e1-bce7-53aca54e47b4",
+  "prevIds": [
+    "fd49503d-0791-45ae-9a60-c9e57a8eeffe"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "scm_installations",
+        "suspended_at"
+      ],
+      "writes": [
+        "s|col|public.scm_installations.suspended_at",
+        "n|col|public.scm_installations.suspended_at",
+        "e|col|public.scm_installations.suspended_at"
+      ],
+      "reads": [
+        "n|tbl|public.scm_installations",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scm_installations",
+        "name": "suspended_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

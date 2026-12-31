@@ -1,5 +1,6 @@
 export {
   createLogger,
+  jobLogContext,
   type CreateLoggerOptions,
   type AppLogger,
 } from "./logger";

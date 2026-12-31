@@ -3,7 +3,8 @@ import type { AnyRelations, EmptyRelations } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 
 const DEFAULT_OPTIONS = {
-  idleTimeout: 10_000,
+  // Bun.SQL reads idleTimeout in seconds.
+  idleTimeout: 30,
   max: 10,
 };
 
