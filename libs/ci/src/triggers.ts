@@ -239,30 +239,32 @@ export const handleInstallationEvent = async (
       return { status: "duplicate" as const };
     }
 
-    const [installation] = await tx
+    const linked = await tx
       .select({
         id: scmInstallations.id,
         organizationId: scmInstallations.organizationId,
       })
       .from(scmInstallations)
       .where(eq(scmInstallations.installationId, event.installationId));
-    if (!installation) {
+    if (linked.length === 0) {
       return { status: "ignored" as const };
     }
 
     if (event.action === "deleted") {
-      await tx
-        .update(projects)
-        .set({ scmInstallationId: null, updatedAt: sql`now()` })
-        .where(
-          and(
-            eq(projects.organizationId, installation.organizationId),
-            eq(projects.scmInstallationId, installation.id),
-          ),
-        );
+      for (const installation of linked) {
+        await tx
+          .update(projects)
+          .set({ scmInstallationId: null, updatedAt: sql`now()` })
+          .where(
+            and(
+              eq(projects.organizationId, installation.organizationId),
+              eq(projects.scmInstallationId, installation.id),
+            ),
+          );
+      }
       await tx
         .delete(scmInstallations)
-        .where(eq(scmInstallations.id, installation.id));
+        .where(eq(scmInstallations.installationId, event.installationId));
       return { status: "uninstalled" as const };
     }
 
@@ -271,7 +273,7 @@ export const handleInstallationEvent = async (
       .set({
         suspendedAt: event.action === "suspend" ? sql`now()` : null,
       })
-      .where(eq(scmInstallations.id, installation.id));
+      .where(eq(scmInstallations.installationId, event.installationId));
     return {
       status:
         event.action === "suspend"

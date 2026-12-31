@@ -256,6 +256,20 @@ export const createGitHub = (config: GitHubConfig) => {
       .parse(await response.json()).access_token;
   };
 
+  const isOrgAdmin = async (token: string, login: string) => {
+    const response = await request(
+      `/user/memberships/orgs/${encodeURIComponent(login)}`,
+      { missing: [403, 404], token },
+    );
+    if (!response) {
+      return false;
+    }
+    const membership = z
+      .object({ role: z.string(), state: z.string() })
+      .parse(await response.json());
+    return membership.state === "active" && membership.role === "admin";
+  };
+
   /**
    * Null unless the user who authorized `code` administers the account the app
    * is installed on. Being able to see the installation is not enough: any
@@ -289,25 +303,74 @@ export const createGitHub = (config: GitHubConfig) => {
       const user = AccountSchema.parse(await response!.json());
       return user.id === account.id ? { accountLogin: account.login } : null;
     }
-    const response = await request(
-      `/user/memberships/orgs/${encodeURIComponent(account.login)}`,
-      { missing: [403, 404], token },
-    );
-    if (!response) {
-      return null;
-    }
-    const membership = z
-      .object({ role: z.string(), state: z.string() })
-      .parse(await response.json());
-    return membership.state === "active" && membership.role === "admin"
+    return (await isOrgAdmin(token, account.login))
       ? { accountLogin: account.login }
       : null;
   };
 
+  /**
+   * Lists existing installations of this GitHub App that the user who
+   * authorized `code` administers. Returns null if the OAuth code is invalid.
+   */
+  const listAdminInstallations = async (code: string) => {
+    const token = await exchangeCode(code);
+    if (!token) {
+      return null;
+    }
+    const [userRes, installsRes] = await Promise.all([
+      request("/user", { token }),
+      request("/user/installations?per_page=100", { token }),
+    ]);
+    const user = AccountSchema.parse(await userRes!.json());
+    const { installations } = z
+      .object({
+        installations: z.array(
+          z.object({
+            account: AccountSchema.extend({
+              type: z.enum(["User", "Organization"]),
+            }),
+            id: z.number(),
+            suspended_at: z.string().nullable().optional(),
+          }),
+        ),
+      })
+      .parse(await installsRes!.json());
+
+    const verified: {
+      accountLogin: string;
+      installationId: number;
+      suspendedAt: Date | null;
+    }[] = [];
+    for (const item of installations) {
+      const allowed =
+        item.account.type === "User"
+          ? user.id === item.account.id
+          : await isOrgAdmin(token, item.account.login);
+      if (allowed) {
+        verified.push({
+          accountLogin: item.account.login,
+          installationId: item.id,
+          suspendedAt: item.suspended_at ? new Date(item.suspended_at) : null,
+        });
+      }
+    }
+    return verified;
+  };
+
+  const authorizeUrl = (state: string) =>
+    `${config.webUrl}/login/oauth/authorize?client_id=${encodeURIComponent(config.clientId)}&state=${encodeURIComponent(state)}`;
+
   const installUrl = (state: string) =>
     `${config.webUrl}/apps/${config.slug}/installations/new?state=${encodeURIComponent(state)}`;
 
-  return { ...scm, findRepository, installUrl, verifyInstallationAdmin };
+  return {
+    ...scm,
+    authorizeUrl,
+    findRepository,
+    installUrl,
+    listAdminInstallations,
+    verifyInstallationAdmin,
+  };
 };
 
 export type GitHub = ReturnType<typeof createGitHub>;

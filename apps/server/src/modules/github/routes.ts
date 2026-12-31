@@ -51,20 +51,23 @@ export const githubRoutes = new Elysia({ name: "github", prefix: "/github" })
   .get(
     "/install-url",
     { orgPermission: { organization: ["update"] } },
-    ({ organizationId, userId }) => ({
-      url: requireGitHub().client.installUrl(
-        createInstallState({ organizationId, userId }),
-      ),
-    }),
+    ({ organizationId, userId }) => {
+      const state = createInstallState({ organizationId, userId });
+      const { client } = requireGitHub();
+      return {
+        connectUrl: client.authorizeUrl(state),
+        url: client.installUrl(state),
+      };
+    },
   )
-  // Where GitHub sends the browser after the app is installed.
+  // Where GitHub sends the browser after installing or authorizing the app.
   .get(
     "/callback",
     {
       orgPermission: { organization: ["update"] },
       query: z.object({
         code: z.string().min(1),
-        installation_id: z.coerce.number().int().positive(),
+        installation_id: z.coerce.number().int().positive().optional(),
         state: z.string().min(1),
       }),
     },
@@ -81,6 +84,60 @@ export const githubRoutes = new Elysia({ name: "github", prefix: "/github" })
         }
         throw new BadRequestError("Invalid or expired state");
       }
+
+      // OAuth callback without installation_id: link existing admin installations,
+      // or redirect to GitHub's install page if none are unlinked yet.
+      if (query.installation_id === undefined) {
+        const available = await client.listAdminInstallations(query.code);
+        if (!available) {
+          if (browserRedirect) {
+            return dashboardRedirect({
+              github: "error",
+              reason: "GitHub authorization failed. Please try again.",
+            });
+          }
+          throw new ForbiddenError("GitHub authorization failed");
+        }
+
+        const linked: {
+          accountLogin: string;
+          id: string;
+          installationId: number;
+          suspendedAt: Date | null;
+        }[] = [];
+        for (const item of available) {
+          const [inserted] = await db.client
+            .insert(scmInstallations)
+            .values({
+              accountLogin: item.accountLogin,
+              installationId: item.installationId,
+              organizationId,
+              suspendedAt: item.suspendedAt,
+            })
+            .onConflictDoNothing()
+            .returning(columns);
+          if (inserted) {
+            linked.push(inserted);
+          }
+        }
+
+        if (linked.length === 0) {
+          if (browserRedirect) {
+            const nextState = createInstallState({ organizationId, userId });
+            return Response.redirect(client.installUrl(nextState), 302);
+          }
+          return { linked: [] };
+        }
+
+        if (browserRedirect) {
+          return dashboardRedirect({
+            account: linked.map((item) => item.accountLogin).join(", "),
+            github: "linked",
+          });
+        }
+        return { linked };
+      }
+
       const account = await client.verifyInstallationAdmin(
         query.installation_id,
         query.code,

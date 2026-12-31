@@ -104,14 +104,17 @@ export const scmInstallations = pgTable(
     accountLogin: text("account_login").notNull(),
     createdAt: at("created_at").defaultNow().notNull(),
     id: uuidV7("id").primaryKey(),
-    installationId: bigint("installation_id", { mode: "number" })
-      .notNull()
-      .unique(),
+    installationId: bigint("installation_id", { mode: "number" }).notNull(),
     organizationId: organizationId(),
     suspendedAt: at("suspended_at"),
   },
   (table) => [
     unique("scm_installations_tenant_key").on(table.organizationId, table.id),
+    unique("scm_installations_org_installation_key").on(
+      table.organizationId,
+      table.installationId,
+    ),
+    index("scm_installations_installation_idx").on(table.installationId),
   ],
 );
 
