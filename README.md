@@ -48,6 +48,14 @@ Configure it with:
 Then set the six `GITHUB_*` variables. `GITHUB_API_URL` and `GITHUB_URL` can
 point at GitHub Enterprise Server.
 
+For local testing, you can automate registration and webhook forwarding via
+GitHub's App Manifest flow and `smee.io`:
+
+```bash
+bun run github:setup      # allocates a smee.io channel, registers the app, writes .env
+bun run github:webhooks   # forwards GitHub webhooks from smee.io to localhost:3000
+```
+
 ## Development
 
 | Command               | Description                         |

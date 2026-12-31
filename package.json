@@ -9,7 +9,7 @@
     ],
     "catalog": {
       "better-auth": "^1.7.32",
-      "drizzle-orm": "^1.0.0-rc.6",
+      "drizzle-orm": "1.0.0-rc.6",
       "ioredis": "^6.2.0",
       "zod": "^4.6.7"
     }
@@ -21,7 +21,11 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "db:generate": "bun run --cwd libs/database db:generate",
-    "db:migrate": "bun run --cwd libs/database db:migrate"
+    "db:migrate": "bun run --cwd libs/database db:migrate",
+    "github:setup": "bun scripts/setup-github-app.ts",
+    "github:webhooks": "bun --env-file=.env scripts/github-webhooks.ts",
+    "proto:generate": "bun run --cwd libs/proto generate",
+    "proto:generate:go": "mkdir -p agent/internal/proto/runnerv1 && protoc -I libs/proto --go_out=agent/internal/proto/runnerv1 --go_opt=paths=source_relative --connect-go_out=agent/internal/proto/runnerv1 --connect-go_opt=paths=source_relative runner.proto"
   },
   "devDependencies": {
     "bun-types": "latest",

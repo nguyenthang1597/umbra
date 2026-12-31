@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["libs/proto/src/gen/**", "apps/web/src/routeTree.gen.ts"],
   "plugins": ["typescript", "unicorn", "oxc"],
   "categories": {
     "correctness": "error",
@@ -19,7 +20,6 @@
     "one-var": "off",
     "prefer-named-capture-group": "off",
     "require-unicode-regexp": "off",
-    "max-statements": ["warn", 20],
     "unicorn/prefer-ternary": "off",
     "sort-imports": "off",
     "oxc/no-async-await": "off",
@@ -28,10 +28,35 @@
     "unicorn/no-process-exit": "off",
     "no-ternary": "off",
     "oxc/no-rest-spread-properties": "off",
-    "id-length": ["allow", { "checkGeneric": false, "exceptions": ["z"] }]
+    "id-length": ["allow", { "checkGeneric": false, "exceptions": ["z"] }],
+    "no-undef": "off",
+    "no-magic-numbers": "off",
+    "no-undefined": "off",
+    "unicorn/no-null": "off",
+    "oxc/no-optional-chaining": "off",
+    "func-style": "off",
+    "init-declarations": "off",
+    "no-await-in-loop": "off",
+    "unicorn/no-await-expression-member": "off",
+    "@typescript-eslint/no-non-null-assertion": "off",
+    "no-continue": "off",
+    "no-use-before-define": "off",
+    "no-inline-comments": "off",
+    "capitalized-comments": "off",
+    "max-lines": "off",
+    "max-lines-per-function": "off",
+    "max-statements": "off",
+    "max-params": "off",
+    "max-depth": "off",
+    "max-classes-per-file": "off",
+    "unicorn/max-nested-calls": "off",
+    "unicorn/filename-case": "off",
+    "sort-keys": "off"
   },
   "env": {
-    "builtin": true
+    "builtin": true,
+    "browser": true,
+    "node": true
   },
   "jsPlugins": ["eslint-plugin-perfectionist"]
 }

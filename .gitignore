@@ -58,8 +58,14 @@ package-lock.json
 .cache
 *.tsbuildinfo
 
+# local runner agent artifacts
+agent/bin/
+*runner-state.json
+
 # IntelliJ based IDEs
 .idea
 
 # Finder (MacOS) folder config
 .DS_Store
+
+.turbo
