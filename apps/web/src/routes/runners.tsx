@@ -20,18 +20,27 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card';
-import { api, type IssuedRegistrationToken, type RunnerSummary } from '#/lib/api';
-import { authClient } from '#/lib/auth-client';
+import {
+  api,
+  type IssuedRegistrationToken,
+  resolveGatewayUrl,
+  type RunnerSummary,
+} from '#/lib/api';
+import { usePermissions } from '#/lib/permissions';
 
 export const Route = createFileRoute('/runners')({
   component: RunnersPage,
 });
 
 function RunnerTable({
+  canRegister,
+  canRevoke,
   onRevoke,
   revokingId,
   runners,
 }: {
+  canRegister: boolean;
+  canRevoke: boolean;
   onRevoke: (runnerId: string) => void;
   revokingId: string | null;
   runners: RunnerSummary[];
@@ -39,23 +48,26 @@ function RunnerTable({
   if (runners.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-        No runners registered yet. Issue a single-use registration token above
-        to attach a runner host.
+        {canRegister
+          ? 'No runners registered yet. Issue a single-use registration token above to attach a runner host.'
+          : 'No runners registered yet. Ask an organization admin or owner to register a runner host.'}
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-card">
+    <div className="overflow-x-auto rounded-xl border border-border/80 bg-card/90 shadow-xs">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+        <thead className="border-b border-border/80 bg-muted/35 text-[11px] uppercase tracking-wider text-muted-foreground">
           <tr>
             <th className="px-4 py-2.5 font-medium">Runner</th>
             <th className="px-4 py-2.5 font-medium">Status</th>
             <th className="px-4 py-2.5 font-medium">Provider / Isolation</th>
             <th className="px-4 py-2.5 font-medium">Labels</th>
             <th className="px-4 py-2.5 font-medium">Last heartbeat</th>
-            <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+            {canRevoke ? (
+              <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+            ) : null}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -104,28 +116,75 @@ function RunnerTable({
                 <td className="px-4 py-3 text-xs text-muted-foreground">
                   {formatTimestamp(runner.lastHeartbeatAt)}
                 </td>
-                <td className="px-4 py-3 text-right">
-                  {isRevoked ? (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={revokingId === runner.id}
-                      onClick={() => onRevoke(runner.id)}
-                    >
-                      <Ban className="mr-1 h-3.5 w-3.5 text-destructive" />
-                      Revoke
-                    </Button>
-                  )}
-                </td>
+                {canRevoke ? (
+                  <td className="px-4 py-3 text-right">
+                    {isRevoked ? (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={revokingId === runner.id}
+                        onClick={() => onRevoke(runner.id)}
+                      >
+                        <Ban className="mr-1 h-3.5 w-3.5 text-destructive" />
+                        Revoke
+                      </Button>
+                    )}
+                  </td>
+                ) : null}
               </tr>
             );
           })}
         </tbody>
       </table>
     </div>
+  );
+}
+
+function RegistrationTokenCard({
+  command,
+  copied,
+  expiresAt,
+  onCopy,
+}: {
+  command: string;
+  copied: boolean;
+  expiresAt: string;
+  onCopy: () => void;
+}) {
+  return (
+    <Card className="border-primary/40">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Shield className="h-4 w-4 text-primary" />
+          Single-use registration token issued
+        </CardTitle>
+        <CardDescription>
+          Shown once — expires {formatTimestamp(expiresAt)}.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center justify-between gap-2 rounded-md bg-zinc-950 px-3 py-2.5 font-mono text-xs text-zinc-100">
+          <code className="overflow-x-auto">{command}</code>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="shrink-0"
+            onClick={onCopy}
+          >
+            {copied ? (
+              <Check className="mr-1 h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Copy className="mr-1 h-3.5 w-3.5" />
+            )}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -138,19 +197,22 @@ function RunnersPage() {
   const [error, setError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
-  const { data: session } = authClient.useSession();
-  const activeOrgId = session?.session.activeOrganizationId;
-  const isPlatformAdmin = session?.user.role === 'admin';
+  const { activeOrgId, can, isPlatformAdmin } = usePermissions();
+  const activeScope = scope === 'global' && !isPlatformAdmin ? 'organization' : scope;
+  const canRegister =
+    activeScope === 'global' ? isPlatformAdmin : can({ runner: ['register'] });
+  const canRevoke =
+    activeScope === 'global' ? isPlatformAdmin : can({ runner: ['revoke'] });
 
   const orgRunnersQuery = useQuery({
-    enabled: Boolean(activeOrgId) && scope === 'organization',
+    enabled: Boolean(activeOrgId) && activeScope === 'organization',
     queryFn: () => api.listRunners(),
     queryKey: ['runners', activeOrgId],
     refetchInterval: 10_000,
   });
 
   const globalRunnersQuery = useQuery({
-    enabled: isPlatformAdmin && scope === 'global',
+    enabled: isPlatformAdmin && activeScope === 'global',
     queryFn: () => api.listGlobalRunners(),
     queryKey: ['global-runners'],
     refetchInterval: 10_000,
@@ -158,7 +220,7 @@ function RunnersPage() {
 
   const issueTokenMutation = useMutation({
     mutationFn: () =>
-      scope === 'global'
+      activeScope === 'global'
         ? api.createGlobalRegistrationToken()
         : api.createRegistrationToken(),
     onError: (err) => {
@@ -177,7 +239,7 @@ function RunnersPage() {
   const revokeMutation = useMutation({
     mutationFn: (runnerId: string) => {
       setRevokingId(runnerId);
-      return scope === 'global'
+      return activeScope === 'global'
         ? api.revokeGlobalRunner(runnerId)
         : api.revokeRunner(runnerId);
     },
@@ -190,22 +252,26 @@ function RunnersPage() {
     onSuccess: async () => {
       setError(null);
       await queryClient.invalidateQueries({
-        queryKey: scope === 'global' ? ['global-runners'] : ['runners'],
+        queryKey: activeScope === 'global' ? ['global-runners'] : ['runners'],
       });
     },
   });
 
+  const gatewayUrl = resolveGatewayUrl();
+  const registrationCommand = issuedToken
+    ? `UMBRA_GATEWAY_URL=${gatewayUrl} UMBRA_REGISTRATION_TOKEN=${issuedToken.token} ci-agent`
+    : '';
+
   const copyCommand = async () => {
-    if (!issuedToken) {
+    if (!registrationCommand) {
       return;
     }
-    const cmd = `UMBRA_GATEWAY_URL=https://gateway.example.com UMBRA_REGISTRATION_TOKEN=${issuedToken.token} ci-agent`;
-    await navigator.clipboard.writeText(cmd);
+    await navigator.clipboard.writeText(registrationCommand);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
 
-  if (!activeOrgId && scope === 'organization') {
+  if (!activeOrgId && activeScope === 'organization') {
     return (
       <Card>
         <CardHeader>
@@ -219,7 +285,7 @@ function RunnersPage() {
   }
 
   const activeRunners =
-    scope === 'global'
+    activeScope === 'global'
       ? (globalRunnersQuery.data ?? [])
       : (orgRunnersQuery.data ?? []);
 
@@ -234,15 +300,17 @@ function RunnersPage() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => issueTokenMutation.mutate()}
-          disabled={issueTokenMutation.isPending}
-        >
-          <KeyRound className="mr-1.5 h-3.5 w-3.5" />
-          Issue registration token
-        </Button>
+        {canRegister ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => issueTokenMutation.mutate()}
+            disabled={issueTokenMutation.isPending}
+          >
+            <KeyRound className="mr-1.5 h-3.5 w-3.5" />
+            Issue registration token
+          </Button>
+        ) : null}
       </div>
 
       {isPlatformAdmin ? (
@@ -287,44 +355,19 @@ function RunnersPage() {
       ) : null}
 
       {issuedToken ? (
-        <Card className="border-primary/40">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Shield className="h-4 w-4 text-primary" />
-              Single-use registration token issued
-            </CardTitle>
-            <CardDescription>
-              Shown once — expires {formatTimestamp(issuedToken.expiresAt)}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between gap-2 rounded-md bg-zinc-950 px-3 py-2.5 font-mono text-xs text-zinc-100">
-              <code className="overflow-x-auto">
-                UMBRA_GATEWAY_URL=https://gateway.example.com
-                UMBRA_REGISTRATION_TOKEN={issuedToken.token} ci-agent
-              </code>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="shrink-0"
-                onClick={() => {
-                  copyCommand().catch(() => null);
-                }}
-              >
-                {copied ? (
-                  <Check className="mr-1 h-3.5 w-3.5 text-emerald-500" />
-                ) : (
-                  <Copy className="mr-1 h-3.5 w-3.5" />
-                )}
-                {copied ? 'Copied' : 'Copy'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <RegistrationTokenCard
+          command={registrationCommand}
+          copied={copied}
+          expiresAt={issuedToken.expiresAt}
+          onCopy={() => {
+            copyCommand().catch(() => null);
+          }}
+        />
       ) : null}
 
       <RunnerTable
+        canRegister={canRegister}
+        canRevoke={canRevoke}
         runners={activeRunners}
         revokingId={revokingId}
         onRevoke={(runnerId) => revokeMutation.mutate(runnerId)}

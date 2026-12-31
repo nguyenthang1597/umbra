@@ -16,6 +16,7 @@ import {
   type SessionData,
   unwrapAuthResult,
 } from '#/lib/auth-client';
+import { isPlatformAdminRole, usePermissions } from '#/lib/permissions';
 
 import ThemeToggle from './theme-toggle';
 import { Button } from './ui/button';
@@ -25,6 +26,23 @@ interface AppShellProps {
   children: ReactNode;
   session: SessionData;
 }
+
+const ROLE_BADGE_STYLE: Record<string, string> = {
+  admin: 'border-blue-500/30 bg-blue-500/10 text-blue-400',
+  member: 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
+  owner: 'border-violet-500/30 bg-violet-500/10 text-violet-400',
+};
+
+const getInitials = (name: string): string => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return 'U';
+  }
+  if (parts.length === 1) {
+    return parts[0]!.slice(0, 2).toUpperCase();
+  }
+  return `${parts[0]![0] ?? ''}${parts.at(-1)![0] ?? ''}`.toUpperCase();
+};
 
 export function AppShell({ children, session }: AppShellProps) {
   const queryClient = useQueryClient();
@@ -42,6 +60,8 @@ export function AppShell({ children, session }: AppShellProps) {
     queryFn: async () => unwrapAuthResult(await authClient.organization.list()),
     queryKey: ['organizations'],
   });
+  const { role: activeOrgRole } = usePermissions();
+  const isPlatformAdmin = isPlatformAdminRole(session.user.role);
 
   const activeOrgId = session.session.activeOrganizationId ?? '';
 
@@ -97,39 +117,47 @@ export function AppShell({ children, session }: AppShellProps) {
     { icon: Users, label: 'Members', to: '/members' as const },
   ];
 
+  const roleStyle =
+    (activeOrgRole && ROLE_BADGE_STYLE[activeOrgRole]) ||
+    ROLE_BADGE_STYLE.member;
+
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
+    <div className="flex min-h-screen flex-col bg-background text-foreground md:flex-row">
+      <aside className="flex w-full shrink-0 flex-col border-b border-sidebar-border bg-sidebar/95 backdrop-blur-xl md:sticky md:top-0 md:h-screen md:w-64 md:border-r md:border-b-0">
         <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <TerminalSquare className="h-4 w-4" />
-          </div>
-          <span className="text-sm font-semibold tracking-tight">Umbra CI</span>
-          {session.user.role === 'admin' ? (
-            <span className="ml-auto rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary">
+          <Link to="/" className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-indigo-500 text-primary-foreground shadow-sm shadow-primary/30">
+              <TerminalSquare className="h-4 w-4" />
+            </div>
+            <div className="leading-none">
+              <span className="text-sm font-semibold tracking-tight">Umbra</span>
+              <span className="ml-1 rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                CI
+              </span>
+            </div>
+          </Link>
+          {isPlatformAdmin ? (
+            <span className="ml-auto rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-primary">
               ADMIN
             </span>
           ) : null}
         </div>
 
-        <div className="border-b border-sidebar-border p-3">
-          <label
-            htmlFor="org-switcher"
-            className="mb-1.5 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-          >
-            <span className="flex items-center gap-1">
+        <div className="border-b border-sidebar-border p-3.5">
+          <div className="mb-2 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <label htmlFor="org-switcher" className="flex items-center gap-1.5">
               <Building2 className="h-3 w-3" />
               Organization
-            </span>
+            </label>
             <button
               type="button"
               onClick={() => setCreatingOrg((prev) => !prev)}
-              className="inline-flex items-center gap-0.5 text-primary hover:underline"
+              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium normal-case tracking-normal text-primary transition hover:bg-primary/10"
             >
               <Plus className="h-3 w-3" />
               New
             </button>
-          </label>
+          </div>
 
           <select
             id="org-switcher"
@@ -139,7 +167,7 @@ export function AppShell({ children, session }: AppShellProps) {
                 switchOrgMutation.mutate(event.target.value);
               }
             }}
-            className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
+            className="h-9 w-full rounded-lg border border-border bg-background/90 px-2.5 text-xs font-medium text-foreground shadow-xs transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
             <option value="" disabled>
               Select organization...
@@ -151,9 +179,20 @@ export function AppShell({ children, session }: AppShellProps) {
             ))}
           </select>
 
+          {activeOrgRole ? (
+            <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+              <span>Your role</span>
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${roleStyle}`}
+              >
+                {activeOrgRole}
+              </span>
+            </div>
+          ) : null}
+
           {creatingOrg ? (
             <form
-              className="mt-2 space-y-2 rounded-md border border-border bg-card p-2.5"
+              className="mt-3 space-y-2 rounded-lg border border-border bg-card p-3 shadow-sm"
               onSubmit={(event) => {
                 event.preventDefault();
                 setOrgError(null);
@@ -171,19 +210,19 @@ export function AppShell({ children, session }: AppShellProps) {
                 value={orgName}
                 onChange={(event) => setOrgName(event.target.value)}
                 placeholder="Organization name"
-                className="h-7 text-xs"
+                className="h-8 text-xs"
                 required
               />
               <Input
                 value={orgSlug}
                 onChange={(event) => setOrgSlug(event.target.value)}
                 placeholder="slug (optional)"
-                className="h-7 font-mono text-xs"
+                className="h-8 font-mono text-xs"
               />
               {orgError ? (
                 <p className="text-[11px] text-destructive">{orgError}</p>
               ) : null}
-              <div className="flex justify-end gap-1.5">
+              <div className="flex justify-end gap-1.5 pt-0.5">
                 <Button
                   type="button"
                   variant="ghost"
@@ -206,7 +245,7 @@ export function AppShell({ children, session }: AppShellProps) {
           ) : null}
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex gap-1 overflow-x-auto p-3 md:flex-1 md:flex-col md:space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active =
@@ -219,23 +258,33 @@ export function AppShell({ children, session }: AppShellProps) {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition ${
+                className={`relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
                   active
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-primary/12 text-foreground shadow-xs ring-1 ring-primary/20'
+                    : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                {active ? (
+                  <span className="hidden h-4 w-0.5 rounded-full bg-primary md:absolute md:left-0 md:block" />
+                ) : null}
+                <Icon
+                  className={`h-4 w-4 ${active ? 'text-primary' : 'text-muted-foreground'}`}
+                />
                 {item.label}
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-sidebar-border p-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium">{session.user.name}</p>
+        <div className="border-t border-sidebar-border p-3.5">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-xs font-semibold text-primary ring-1 ring-primary/25">
+              {getInitials(session.user.name)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold leading-tight">
+                {session.user.name}
+              </p>
               <p className="truncate text-[11px] text-muted-foreground">
                 {session.user.email}
               </p>
@@ -246,7 +295,7 @@ export function AppShell({ children, session }: AppShellProps) {
             type="button"
             variant="outline"
             size="sm"
-            className="w-full justify-center text-xs"
+            className="w-full justify-center text-xs text-muted-foreground hover:text-foreground"
             onClick={() => signOutMutation.mutate()}
           >
             <LogOut className="mr-1.5 h-3.5 w-3.5" />
@@ -255,8 +304,10 @@ export function AppShell({ children, session }: AppShellProps) {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-auto">
-        <div className="mx-auto max-w-6xl px-6 py-6">{children}</div>
+      <main className="bg-ambient-glow min-w-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+          {children}
+        </div>
       </main>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Check,
+  Clock,
   Copy,
   Download,
   FileArchive,
@@ -12,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, type PipelineJob } from '#/lib/api';
 
-import { formatBytes, StatusBadge } from './status-badge';
+import { formatBytes, LiveDuration, StatusBadge } from './status-badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
@@ -40,6 +41,14 @@ const STREAM_STATE_LABELS: Record<StreamState, string> = {
   error: 'Reconnecting...',
   idle: 'Waiting for execution',
   streaming: 'Live stream',
+};
+
+const STREAM_DOT_CLASSES: Record<StreamState, string> = {
+  connecting: 'animate-pulse bg-amber-400',
+  done: 'bg-zinc-400',
+  error: 'bg-red-400',
+  idle: 'bg-zinc-500',
+  streaming: 'animate-pulse bg-emerald-400',
 };
 
 const emptyLogMessage = (status: PipelineJob['status']): string => {
@@ -284,25 +293,41 @@ export function LiveLogViewer({ job }: { job: PipelineJob }) {
 
   return (
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-          <div className="flex items-center gap-3">
-            <Terminal className="h-4 w-4 text-muted-foreground" />
+      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-muted/20 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary">
+              <Terminal className="h-3.5 w-3.5" />
+            </div>
             <span className="font-mono text-sm font-semibold">{job.name}</span>
             <StatusBadge status={job.status} />
-            <span className="font-mono text-xs text-muted-foreground">
+            <span className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
               attempt #{attempt}
             </span>
+            {job.startedAt ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-background/60 px-2 py-0.5 text-[11px] text-muted-foreground">
+                <Clock className="h-3 w-3" />
+                <LiveDuration
+                  startedAt={job.startedAt}
+                  finishedAt={job.finishedAt}
+                  active={job.status === 'RUNNING'}
+                />
+              </span>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${STREAM_DOT_CLASSES[streamState]}`}
+              />
               {STREAM_STATE_LABELS[streamState]}
             </span>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="h-7 text-xs"
               onClick={() => setAutoScroll((prev) => !prev)}
             >
               Auto-scroll: {autoScroll ? 'On' : 'Off'}
@@ -311,115 +336,128 @@ export function LiveLogViewer({ job }: { job: PipelineJob }) {
               type="button"
               variant="outline"
               size="sm"
+              className="h-7 text-xs"
               onClick={() => setReconnectSeed((n) => n + 1)}
             >
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              <RefreshCw className="mr-1 h-3 w-3" />
               Reload
             </Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="h-7 text-xs"
               onClick={() => {
                 copyLogs().catch(() => null);
               }}
               disabled={visibleEntries.length === 0}
             >
               {copied ? (
-                <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-500" />
+                <Check className="mr-1 h-3 w-3 text-emerald-500" />
               ) : (
-                <Copy className="mr-1.5 h-3.5 w-3.5" />
+                <Copy className="mr-1 h-3 w-3" />
               )}
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border/80 bg-muted/10 px-4 py-2">
           <button
             type="button"
             onClick={() => setSelectedStep('ALL')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
               selectedStep === 'ALL'
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-primary text-primary-foreground shadow-xs'
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             }`}
           >
-            All steps
+            All steps ({entries.length})
           </button>
           {steps.map((step) => (
             <button
               key={step}
               type="button"
               onClick={() => setSelectedStep(step)}
-              className={`rounded-md px-2.5 py-1 font-mono text-xs ${
+              className={`rounded-md px-2.5 py-1 font-mono text-xs transition ${
                 selectedStep === step
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-muted-foreground hover:bg-accent hover:text-foreground'
               }`}
             >
               {step}
             </button>
           ))}
-          <div className="relative ml-auto w-full sm:w-56">
+          <div className="relative ml-auto w-full sm:w-60">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Filter output..."
-              className="h-7 pl-8 text-xs"
+              className="h-7 bg-background/80 pl-8 text-xs"
             />
           </div>
         </div>
 
         <div
           ref={scrollRef}
-          className="h-[420px] overflow-auto bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100"
+          className="h-[460px] overflow-auto bg-[#09090d] p-4 font-mono text-xs leading-6 text-zinc-100"
         >
           {visibleEntries.length === 0 ? (
             <p className="text-zinc-500">{emptyLogMessage(job.status)}</p>
           ) : (
-            visibleEntries.map((entry) => (
-              <div key={entry.id} className="flex gap-3 whitespace-pre-wrap break-all">
-                <span className="w-24 shrink-0 select-none text-zinc-500">
+            visibleEntries.map((entry, idx) => (
+              <div
+                key={entry.id}
+                className="group flex gap-3 rounded px-1.5 whitespace-pre-wrap break-all hover:bg-white/[0.04]"
+              >
+                <span className="w-8 shrink-0 select-none text-right text-zinc-600 tabular-nums">
+                  {idx + 1}
+                </span>
+                <span className="w-24 shrink-0 select-none truncate text-indigo-400/80">
                   [{entry.step}]
                 </span>
-                <span className="flex-1">{entry.data}</span>
+                <span className="flex-1 text-zinc-100">{entry.data}</span>
               </div>
             ))
           )}
         </div>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-4">
+      <div className="rounded-xl border border-border/80 bg-card p-5 shadow-sm">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <FileArchive className="h-4 w-4 text-muted-foreground" />
-            Artifacts ({artifactsQuery.data?.length ?? 0})
+            <FileArchive className="h-4 w-4 text-primary" />
+            Artifacts
+            <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+              {artifactsQuery.data?.length ?? 0}
+            </span>
           </h3>
           {downloadError ? (
             <span className="text-xs text-destructive">{downloadError}</span>
           ) : null}
         </div>
         {artifactsQuery.data && artifactsQuery.data.length > 0 ? (
-          <div className="divide-y divide-border rounded-md border border-border">
+          <div className="divide-y divide-border/80 overflow-hidden rounded-lg border border-border/80">
             {artifactsQuery.data.map((artifact) => (
               <div
                 key={artifact.id}
-                className="flex items-center justify-between gap-4 px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-sm transition hover:bg-accent/30"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-xs font-medium">
+                  <p className="truncate font-mono text-xs font-medium text-foreground">
                     {artifact.name}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatBytes(artifact.sizeBytes)} · attempt #{artifact.attempt}
+                    {formatBytes(artifact.sizeBytes)} · attempt #
+                    {artifact.attempt}
                   </p>
                 </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-7 text-xs"
                   onClick={() => {
                     handleDownload(artifact.id).catch(() => null);
                   }}

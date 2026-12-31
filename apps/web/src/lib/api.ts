@@ -132,6 +132,7 @@ const extractErrorMessage = (parsed: unknown, status: number): string => {
 };
 
 const DEFAULT_DEV_API_PORT = 3000;
+const DEFAULT_DEV_GATEWAY_PORT = 3001;
 
 const normalizeOrigin = (value: string | undefined): string => {
   if (!value) {
@@ -185,6 +186,42 @@ export const apiUrl = (
   return origin ? `${origin}${normalizedPath}` : normalizedPath;
 };
 
+export interface ResolveGatewayUrlOptions {
+  configuredGatewayUrl?: string;
+  isDev?: boolean;
+  location?: {
+    hostname: string;
+    origin?: string;
+    protocol: string;
+  };
+}
+
+export const resolveGatewayUrl = (
+  options: ResolveGatewayUrlOptions = {},
+): string => {
+  const configured = normalizeOrigin(
+    options.configuredGatewayUrl ?? import.meta.env.VITE_GATEWAY_URL,
+  );
+  if (configured) {
+    return configured;
+  }
+
+  const isDev = options.isDev ?? Boolean(import.meta.env.DEV);
+  const loc =
+    options.location ??
+    (globalThis.window === undefined ? undefined : globalThis.window.location);
+
+  if (isDev) {
+    if (loc?.hostname) {
+      const protocol = loc.protocol === 'https:' ? 'https:' : 'http:';
+      return `${protocol}//${loc.hostname}:${DEFAULT_DEV_GATEWAY_PORT}`;
+    }
+    return `http://localhost:${DEFAULT_DEV_GATEWAY_PORT}`;
+  }
+
+  return loc?.origin ?? 'https://gateway.example.com';
+};
+
 const request = async <T>(
   path: string,
   init: RequestInit = {},
@@ -224,7 +261,7 @@ export const api = {
   listInstallations: () =>
     request<GitHubInstallation[]>('/v1/github/installations'),
   getGitHubInstallUrl: () =>
-    request<{ url: string }>('/v1/github/install-url'),
+    request<{ connectUrl: string; url: string }>('/v1/github/install-url'),
 
   // Projects
   listProjects: () => request<ProjectSummary[]>('/v1/projects'),

@@ -29,7 +29,20 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   head: () => ({
     links: [
       {
-        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',
+        href: 'https://fonts.googleapis.com',
+        rel: 'preconnect',
+      },
+      {
+        crossOrigin: 'anonymous',
+        href: 'https://fonts.gstatic.com',
+        rel: 'preconnect',
+      },
+      {
+        href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap',
+        rel: 'stylesheet',
+      },
+      {
+        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%234f46e5%22/%3E%3Cpath d=%22M9 11l5 5-5 5M16 21h7%22 stroke=%22white%22 stroke-width=%222.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 fill=%22none%22/%3E%3C/svg%3E',
         rel: 'icon',
       },
       {
@@ -59,27 +72,31 @@ function RootLayout() {
 
   if (isPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        Loading Umbra...
+      <div className="bg-ambient-glow flex min-h-screen items-center justify-center bg-background text-muted-foreground">
+        <div className="flex items-center gap-2.5 rounded-full border border-border/80 bg-card/80 px-4 py-2 text-sm shadow-sm backdrop-blur">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <span>Loading Umbra CI...</span>
+        </div>
       </div>
     );
   }
 
   if (!session) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-          <TerminalSquare className="h-6 w-6" />
+      <div className="bg-ambient-glow bg-dot-grid flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center">
+        <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card/90 p-8 shadow-2xl shadow-black/25 backdrop-blur-xl">
+          <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-indigo-500 text-primary-foreground shadow-lg shadow-primary/30">
+            <TerminalSquare className="h-6 w-6" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Umbra CI</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Multi-tenant distributed CI with per-job DinD isolation, live log
+            streaming, and fine-grained organization RBAC.
+          </p>
+          <Button asChild size="lg" className="mt-6 w-full shadow-md shadow-primary/20">
+            <Link to="/login">Sign in to workspace</Link>
+          </Button>
         </div>
-        <h1 className="text-xl font-semibold">Umbra CI</h1>
-        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-          Sign in to view your organization&apos;s projects, pipelines, live
-          logs, runners, and secrets.
-        </p>
-        <Button asChild className="mt-5">
-          <Link to="/login">Sign in</Link>
-        </Button>
       </div>
     );
   }

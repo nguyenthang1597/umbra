@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { apiUrl, resolveApiOrigin } from './api';
+import { apiUrl, resolveApiOrigin, resolveGatewayUrl } from './api';
 
 describe('API host resolution', () => {
   test('uses configured origin and trims trailing slashes', () => {
@@ -50,5 +50,34 @@ describe('API host resolution', () => {
         isDev: false,
       }),
     ).toBe('/v1/auth/get-session');
+  });
+
+  test('resolves gateway URL from VITE_GATEWAY_URL or dev port 3001', () => {
+    expect(
+      resolveGatewayUrl({
+        configuredGatewayUrl: 'https://gw.umbra.example.com/',
+        isDev: true,
+      }),
+    ).toBe('https://gw.umbra.example.com');
+
+    expect(
+      resolveGatewayUrl({
+        configuredGatewayUrl: '',
+        isDev: true,
+        location: { hostname: '127.0.0.1', protocol: 'http:' },
+      }),
+    ).toBe('http://127.0.0.1:3001');
+
+    expect(
+      resolveGatewayUrl({
+        configuredGatewayUrl: '',
+        isDev: false,
+        location: {
+          hostname: 'ci.example.com',
+          origin: 'https://ci.example.com',
+          protocol: 'https:',
+        },
+      }),
+    ).toBe('https://ci.example.com');
   });
 });

@@ -15,7 +15,7 @@ import {
 import { useState } from 'react';
 
 import {
-  formatDuration,
+  LiveDuration,
   shortRef,
   shortSha,
   StatusBadge,
@@ -31,7 +31,8 @@ import {
 } from '#/components/ui/card';
 import { Input } from '#/components/ui/input';
 import { Label } from '#/components/ui/label';
-import { api } from '#/lib/api';
+import { api, type SecretMetadata } from '#/lib/api';
+import { usePermissions } from '#/lib/permissions';
 
 export const Route = createFileRoute('/projects/$projectId')({
   component: ProjectDetailPage,
@@ -39,10 +40,206 @@ export const Route = createFileRoute('/projects/$projectId')({
 
 type TabKey = 'pipelines' | 'secrets' | 'settings';
 
+function SecretRow({
+  canDelete,
+  canRotate,
+  isRotating,
+  onCancelRotate,
+  onDelete,
+  onRotateChange,
+  onRotateSubmit,
+  onStartRotate,
+  rotateValue,
+  secret,
+}: {
+  canDelete: boolean;
+  canRotate: boolean;
+  isRotating: boolean;
+  onCancelRotate: () => void;
+  onDelete: () => void;
+  onRotateChange: (value: string) => void;
+  onRotateSubmit: () => void;
+  onStartRotate: () => void;
+  rotateValue: string;
+  secret: SecretMetadata;
+}) {
+  let actions: React.ReactNode = null;
+  if (canRotate && isRotating) {
+    actions = (
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onRotateSubmit();
+        }}
+      >
+        <Input
+          type="password"
+          value={rotateValue}
+          onChange={(event) => onRotateChange(event.target.value)}
+          placeholder="New secret value"
+          className="h-8 w-56 text-xs"
+          required
+        />
+        <Button type="submit" size="sm">
+          Update
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancelRotate}>
+          Cancel
+        </Button>
+      </form>
+    );
+  } else if (canRotate || canDelete) {
+    actions = (
+      <div className="flex items-center gap-2">
+        {canRotate ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onStartRotate}
+          >
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            Rotate
+          </Button>
+        ) : null}
+        {canDelete ? (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={onDelete}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div>
+        <p className="font-mono text-sm font-medium">{secret.key}</p>
+        <p className="text-xs text-muted-foreground">
+          Updated {new Date(secret.updatedAt).toLocaleString()}
+        </p>
+      </div>
+      {actions}
+    </div>
+  );
+}
+
+function ProjectSettingsTab({
+  canDelete,
+  canUpdate,
+  deletePending,
+  editBranch,
+  editName,
+  onBranchChange,
+  onDelete,
+  onNameChange,
+  onSave,
+  savePending,
+  settingsError,
+}: {
+  canDelete: boolean;
+  canUpdate: boolean;
+  deletePending: boolean;
+  editBranch: string;
+  editName: string;
+  onBranchChange: (value: string) => void;
+  onDelete: () => void;
+  onNameChange: (value: string) => void;
+  onSave: () => void;
+  savePending: boolean;
+  settingsError: string | null;
+}) {
+  return (
+    <div className="space-y-4">
+      {canUpdate ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Project settings</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              className="max-w-md space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSave();
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-name">Project name</Label>
+                <Input
+                  id="edit-name"
+                  value={editName}
+                  onChange={(event) => onNameChange(event.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-branch">Default branch</Label>
+                <Input
+                  id="edit-branch"
+                  value={editBranch}
+                  onChange={(event) => onBranchChange(event.target.value)}
+                  className="font-mono"
+                />
+              </div>
+              {settingsError ? (
+                <p className="text-xs text-destructive">{settingsError}</p>
+              ) : null}
+              <Button type="submit" size="sm" disabled={savePending}>
+                Save changes
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canDelete ? (
+        <Card className="border-destructive/40">
+          <CardHeader>
+            <CardTitle className="text-base text-destructive">
+              Danger zone
+            </CardTitle>
+            <CardDescription>
+              Deleting this project permanently removes its pipelines, job
+              history, and encrypted secrets.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={onDelete}
+              disabled={deletePending}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete project
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
 function ProjectDetailPage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
+
+  const canTriggerPipeline = can({ pipeline: ['trigger'] });
+  const canCreateSecret = can({ secret: ['create'] });
+  const canRotateSecret = can({ secret: ['rotate'] });
+  const canDeleteSecret = can({ secret: ['delete'] });
+  const canUpdateProject = can({ project: ['update'] });
+  const canDeleteProject = can({ project: ['delete'] });
+  const canAccessSettings = canUpdateProject || canDeleteProject;
 
   const [tab, setTab] = useState<TabKey>('pipelines');
   const [triggerRef, setTriggerRef] = useState('');
@@ -191,13 +388,22 @@ function ProjectDetailPage() {
 
   const pipelines = pipelinesQuery.data ?? [];
   const secrets = secretsQuery.data ?? [];
+  const activeTab: TabKey =
+    tab === 'settings' && !canAccessSettings ? 'pipelines' : tab;
+  const visibleTabs: { icon: typeof Workflow; id: TabKey; label: string }[] = [
+    { icon: Workflow, id: 'pipelines', label: 'Pipelines' },
+    { icon: KeyRound, id: 'secrets', label: 'Secrets' },
+    ...(canAccessSettings
+      ? [{ icon: Settings, id: 'settings' as const, label: 'Settings' }]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="rounded-xl border border-border/80 bg-card/90 p-5 shadow-xs">
         <Link
           to="/"
-          className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Projects
@@ -207,52 +413,53 @@ function ProjectDetailPage() {
             <h1 className="text-2xl font-semibold tracking-tight">
               {project.name}
             </h1>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-              {project.repoUrl} · default branch{' '}
-              <span className="text-foreground">{project.defaultBranch}</span>
+            <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+              <span>{project.repoUrl}</span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[11px] text-foreground">
+                <GitBranch className="h-3 w-3 text-primary" />
+                {project.defaultBranch}
+              </span>
             </p>
           </div>
 
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setTriggerError(null);
-              triggerMutation.mutate();
-            }}
-          >
-            <Input
-              value={triggerRef}
-              onChange={(event) => setTriggerRef(event.target.value)}
-              placeholder={project.defaultBranch}
-              className="h-8 w-44 font-mono text-xs"
-              aria-label="Branch or tag ref"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              disabled={triggerMutation.isPending}
+          {canTriggerPipeline ? (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setTriggerError(null);
+                triggerMutation.mutate();
+              }}
             >
-              <Play className="mr-1.5 h-3.5 w-3.5" />
-              Run pipeline
-            </Button>
-          </form>
+              <Input
+                value={triggerRef}
+                onChange={(event) => setTriggerRef(event.target.value)}
+                placeholder={project.defaultBranch}
+                className="h-8 w-44 bg-background/80 font-mono text-xs"
+                aria-label="Branch or tag ref"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                className="shadow-xs shadow-primary/20"
+                disabled={triggerMutation.isPending}
+              >
+                <Play className="mr-1.5 h-3.5 w-3.5" />
+                Run pipeline
+              </Button>
+            </form>
+          ) : null}
         </div>
         {triggerError ? (
-          <p className="mt-2 text-xs text-destructive">{triggerError}</p>
+          <p className="mt-3 text-xs text-destructive">{triggerError}</p>
         ) : null}
       </div>
 
       <div className="flex gap-1 border-b border-border">
-        {(
-          [
-            { icon: Workflow, id: 'pipelines', label: 'Pipelines' },
-            { icon: KeyRound, id: 'secrets', label: 'Secrets' },
-            { icon: Settings, id: 'settings', label: 'Settings' },
-          ] as const
-        ).map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
-          const active = tab === item.id;
+          const active = activeTab === item.id;
           return (
             <button
               key={item.id}
@@ -277,28 +484,31 @@ function ProjectDetailPage() {
         })}
       </div>
 
-      {tab === 'pipelines' ? (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {activeTab === 'pipelines' ? (
+        <div className="overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs">
           {pipelines.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
+            <div className="p-10 text-center text-sm text-muted-foreground">
               No pipelines have run yet. Push a commit with{' '}
-              <code>.umbra/pipeline.yml</code> or trigger a run above.
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                .umbra/pipeline.yml
+              </code>{' '}
+              or trigger a run above.
             </div>
           ) : (
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-border/70">
               {pipelines.map((pipeline) => (
                 <Link
                   key={pipeline.id}
                   to="/pipelines/$pipelineId"
                   params={{ pipelineId: pipeline.id }}
-                  className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 transition hover:bg-accent/40"
+                  className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-accent/35"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3.5">
                     <StatusBadge status={pipeline.status} />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-sm font-medium">
-                        <span className="inline-flex items-center gap-1 font-mono text-xs">
-                          <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-xs">
+                          <GitBranch className="h-3 w-3 text-primary" />
                           {shortRef(pipeline.ref)}
                         </span>
                         <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
@@ -315,13 +525,21 @@ function ProjectDetailPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <span className="capitalize">
+                    <span className="rounded-md bg-muted/60 px-2 py-0.5 capitalize">
                       {pipeline.triggerType.replace('_', ' ')}
                     </span>
-                    <span className="font-mono">
-                      {formatDuration(pipeline.createdAt, pipeline.finishedAt)}
+                    <LiveDuration
+                      startedAt={pipeline.createdAt}
+                      finishedAt={pipeline.finishedAt}
+                      active={
+                        pipeline.status === 'PENDING' ||
+                        pipeline.status === 'RUNNING'
+                      }
+                      className="text-foreground/90"
+                    />
+                    <span className="hidden sm:inline">
+                      {new Date(pipeline.createdAt).toLocaleString()}
                     </span>
-                    <span>{new Date(pipeline.createdAt).toLocaleString()}</span>
                   </div>
                 </Link>
               ))}
@@ -330,64 +548,73 @@ function ProjectDetailPage() {
         </div>
       ) : null}
 
-      {tab === 'secrets' ? (
+      {activeTab === 'secrets' ? (
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Add encrypted secret</CardTitle>
-              <CardDescription>
-                Encrypted with AES-256-GCM envelope encryption. Values are
-                write-only and never returned by the API.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form
-                className="grid gap-3 sm:grid-cols-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setSecretError(null);
-                  createSecretMutation.mutate();
-                }}
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="secret-key">Key</Label>
-                  <Input
-                    id="secret-key"
-                    value={secretKey}
-                    onChange={(event) => setSecretKey(event.target.value)}
-                    placeholder="NPM_TOKEN"
-                    className="font-mono"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="secret-value">Value</Label>
-                  <div className="flex gap-2">
+          {canCreateSecret ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Add encrypted secret
+                </CardTitle>
+                <CardDescription>
+                  Encrypted with AES-256-GCM envelope encryption. Values are
+                  write-only and never returned by the API.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form
+                  className="grid gap-3 sm:grid-cols-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setSecretError(null);
+                    createSecretMutation.mutate();
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor="secret-key">Key</Label>
                     <Input
-                      id="secret-value"
-                      type="password"
-                      value={secretValue}
-                      onChange={(event) => setSecretValue(event.target.value)}
-                      placeholder="Secret plaintext value"
+                      id="secret-key"
+                      value={secretKey}
+                      onChange={(event) => setSecretKey(event.target.value)}
+                      placeholder="NPM_TOKEN"
+                      className="font-mono"
                       required
                     />
-                    <Button
-                      type="submit"
-                      disabled={createSecretMutation.isPending}
-                    >
-                      <Plus className="mr-1.5 h-4 w-4" />
-                      Save
-                    </Button>
                   </div>
-                </div>
-                {secretError ? (
-                  <p className="text-xs text-destructive sm:col-span-3">
-                    {secretError}
-                  </p>
-                ) : null}
-              </form>
-            </CardContent>
-          </Card>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="secret-value">Value</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="secret-value"
+                        type="password"
+                        value={secretValue}
+                        onChange={(event) => setSecretValue(event.target.value)}
+                        placeholder="Secret plaintext value"
+                        required
+                      />
+                      <Button
+                        type="submit"
+                        disabled={createSecretMutation.isPending}
+                      >
+                        <Plus className="mr-1.5 h-4 w-4" />
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                  {secretError ? (
+                    <p className="text-xs text-destructive sm:col-span-3">
+                      {secretError}
+                    </p>
+                  ) : null}
+                </form>
+              </CardContent>
+            </Card>
+          ) : (
+            <p className="rounded-lg border border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
+              You have read-only access to secret names. Organization admins can
+              add or rotate secrets, and owners can delete them.
+            </p>
+          )}
 
           <div className="overflow-hidden rounded-lg border border-border bg-card">
             {secrets.length === 0 ? (
@@ -397,79 +624,30 @@ function ProjectDetailPage() {
             ) : (
               <div className="divide-y divide-border">
                 {secrets.map((secret) => (
-                  <div
+                  <SecretRow
                     key={secret.key}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div>
-                      <p className="font-mono text-sm font-medium">
-                        {secret.key}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Updated {new Date(secret.updatedAt).toLocaleString()}
-                      </p>
-                    </div>
-                    {rotatingKey === secret.key ? (
-                      <form
-                        className="flex items-center gap-2"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          rotateSecretMutation.mutate({
-                            key: secret.key,
-                            value: rotateValue,
-                          });
-                        }}
-                      >
-                        <Input
-                          type="password"
-                          value={rotateValue}
-                          onChange={(event) =>
-                            setRotateValue(event.target.value)
-                          }
-                          placeholder="New secret value"
-                          className="h-8 w-56 text-xs"
-                          required
-                        />
-                        <Button type="submit" size="sm">
-                          Update
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setRotatingKey(null);
-                            setRotateValue('');
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      </form>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setRotatingKey(secret.key);
-                            setRotateValue('');
-                          }}
-                        >
-                          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                          Rotate
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => deleteSecretMutation.mutate(secret.key)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                    secret={secret}
+                    canRotate={canRotateSecret}
+                    canDelete={canDeleteSecret}
+                    isRotating={rotatingKey === secret.key}
+                    rotateValue={rotateValue}
+                    onRotateChange={setRotateValue}
+                    onStartRotate={() => {
+                      setRotatingKey(secret.key);
+                      setRotateValue('');
+                    }}
+                    onCancelRotate={() => {
+                      setRotatingKey(null);
+                      setRotateValue('');
+                    }}
+                    onRotateSubmit={() =>
+                      rotateSecretMutation.mutate({
+                        key: secret.key,
+                        value: rotateValue,
+                      })
+                    }
+                    onDelete={() => deleteSecretMutation.mutate(secret.key)}
+                  />
                 ))}
               </div>
             )}
@@ -477,75 +655,20 @@ function ProjectDetailPage() {
         </div>
       ) : null}
 
-      {tab === 'settings' ? (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Project settings</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form
-                className="max-w-md space-y-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  updateProjectMutation.mutate();
-                }}
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-name">Project name</Label>
-                  <Input
-                    id="edit-name"
-                    value={editName}
-                    onChange={(event) => setEditName(event.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-branch">Default branch</Label>
-                  <Input
-                    id="edit-branch"
-                    value={editBranch}
-                    onChange={(event) => setEditBranch(event.target.value)}
-                    className="font-mono"
-                  />
-                </div>
-                {settingsError ? (
-                  <p className="text-xs text-destructive">{settingsError}</p>
-                ) : null}
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={updateProjectMutation.isPending}
-                >
-                  Save changes
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-
-          <Card className="border-destructive/40">
-            <CardHeader>
-              <CardTitle className="text-base text-destructive">
-                Danger zone
-              </CardTitle>
-              <CardDescription>
-                Deleting this project permanently removes its pipelines, job
-                history, and encrypted secrets.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => deleteProjectMutation.mutate()}
-                disabled={deleteProjectMutation.isPending}
-              >
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                Delete project
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
+      {activeTab === 'settings' ? (
+        <ProjectSettingsTab
+          canUpdate={canUpdateProject}
+          canDelete={canDeleteProject}
+          editName={editName}
+          editBranch={editBranch}
+          settingsError={settingsError}
+          savePending={updateProjectMutation.isPending}
+          deletePending={deleteProjectMutation.isPending}
+          onNameChange={setEditName}
+          onBranchChange={setEditBranch}
+          onSave={() => updateProjectMutation.mutate()}
+          onDelete={() => deleteProjectMutation.mutate()}
+        />
       ) : null}
     </div>
   );

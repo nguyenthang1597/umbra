@@ -9,6 +9,7 @@ import {
   SkipForward,
   XCircle,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import type {
   JobStatus,
@@ -117,11 +118,23 @@ export function StatusIcon({
 
 export function StatusBadge({ status }: { status: AnyStatus }) {
   const style = STATUS_STYLES[status];
+  const isLive = status === 'RUNNING' || status === 'ONLINE';
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${style.badge}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-tight ${style.badge}`}
     >
-      <StatusIcon status={status} className="h-3 w-3" />
+      {isLive ? (
+        <span className="relative flex h-2 w-2">
+          <span
+            className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${style.dot}`}
+          />
+          <span
+            className={`relative inline-flex h-2 w-2 rounded-full ${style.dot}`}
+          />
+        </span>
+      ) : (
+        <StatusIcon status={status} className="h-3 w-3" />
+      )}
       {style.label}
     </span>
   );
@@ -152,20 +165,80 @@ export const shortRef = (ref: string) =>
 export const formatDuration = (
   startedAt: string | null,
   finishedAt: string | null,
+  nowMs?: number,
 ): string => {
   if (!startedAt) {
     return '—';
   }
   const start = new Date(startedAt).getTime();
-  const end = finishedAt ? new Date(finishedAt).getTime() : Date.now();
-  const totalSeconds = Math.max(0, Math.round((end - start) / 1000));
+  const end = finishedAt
+    ? new Date(finishedAt).getTime()
+    : (nowMs ?? Date.now());
+  const totalSeconds = Math.max(0, Math.floor((end - start) / 1000));
   if (totalSeconds < 60) {
     return `${totalSeconds}s`;
   }
-  const minutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return `${hours}h ${minutes}m ${seconds}s`;
+  }
   return `${minutes}m ${seconds}s`;
 };
+
+const clockListeners = new Set<() => void>();
+let clockInterval: ReturnType<typeof setInterval> | null = null;
+
+const subscribeClock = (listener: () => void): (() => void) => {
+  clockListeners.add(listener);
+  if (!clockInterval) {
+    clockInterval = setInterval(() => {
+      for (const notify of clockListeners) {
+        notify();
+      }
+    }, 1000);
+  }
+  return () => {
+    clockListeners.delete(listener);
+    if (clockListeners.size === 0 && clockInterval) {
+      clearInterval(clockInterval);
+      clockInterval = null;
+    }
+  };
+};
+
+export function LiveDuration({
+  active = false,
+  className = '',
+  finishedAt,
+  startedAt,
+}: {
+  active?: boolean;
+  className?: string;
+  finishedAt: string | null;
+  startedAt: string | null;
+}) {
+  const isTicking = Boolean(active && startedAt && !finishedAt);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isTicking) {
+      return;
+    }
+    setNowMs(Date.now());
+    return subscribeClock(() => setNowMs(Date.now()));
+  }, [isTicking]);
+
+  return (
+    <span
+      className={`font-mono tabular-nums ${className}`.trim()}
+      suppressHydrationWarning
+    >
+      {formatDuration(startedAt, finishedAt, nowMs)}
+    </span>
+  );
+}
 
 export const formatBytes = (bytes: number): string => {
   if (bytes < 1024) {

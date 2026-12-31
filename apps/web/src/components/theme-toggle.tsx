@@ -1,10 +1,11 @@
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type ThemeMode = 'light' | 'dark' | 'auto';
 
 const getInitialMode = (): ThemeMode => {
   if (globalThis.window === undefined) {
-    return 'auto';
+    return 'dark';
   }
 
   const stored = globalThis.localStorage.getItem('theme');
@@ -12,14 +13,14 @@ const getInitialMode = (): ThemeMode => {
     return stored;
   }
 
-  return 'auto';
+  return 'dark';
 };
 
 function applyThemeMode(mode: ThemeMode) {
   const prefersDark = globalThis.matchMedia(
     '(prefers-color-scheme: dark)',
   ).matches;
-  let resolved = prefersDark ? 'dark' : 'light';
+  let resolved: 'dark' | 'light' = prefersDark ? 'dark' : 'light';
   if (mode !== 'auto') {
     resolved = mode;
   }
@@ -37,7 +38,7 @@ function applyThemeMode(mode: ThemeMode) {
 }
 
 export default function ThemeToggle() {
-  const [mode, setMode] = useState<ThemeMode>('auto');
+  const [mode, setMode] = useState<ThemeMode>('dark');
 
   useEffect(() => {
     const initialMode = getInitialMode();
@@ -63,8 +64,7 @@ export default function ThemeToggle() {
     let nextMode: ThemeMode = 'light';
     if (mode === 'light') {
       nextMode = 'dark';
-    }
-    if (mode === 'dark') {
+    } else if (mode === 'dark') {
       nextMode = 'auto';
     }
     setMode(nextMode);
@@ -72,28 +72,25 @@ export default function ThemeToggle() {
     globalThis.localStorage.setItem('theme', nextMode);
   }
 
-  let modeLabel = 'Light';
-  if (mode === 'auto') {
-    modeLabel = 'Auto';
+  let Icon = Moon;
+  let modeLabel = 'Dark';
+  if (mode === 'light') {
+    Icon = Sun;
+    modeLabel = 'Light';
+  } else if (mode === 'auto') {
+    Icon = Monitor;
+    modeLabel = 'System';
   }
-  if (mode === 'dark') {
-    modeLabel = 'Dark';
-  }
-
-  const label =
-    mode === 'auto'
-      ? 'Theme mode: auto (system). Click to switch to light mode.'
-      : `Theme mode: ${mode}. Click to switch mode.`;
 
   return (
     <button
       type="button"
       onClick={toggleMode}
-      aria-label={label}
-      title={label}
-      className="rounded-full border border-chip-line bg-chip-bg px-3 py-1.5 text-sm font-semibold text-sea-ink shadow-[0_8px_22px_rgba(30,90,72,0.08)] transition hover:-translate-y-0.5"
+      aria-label={`Theme: ${modeLabel}. Click to switch.`}
+      title={`Theme: ${modeLabel}`}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background/80 text-muted-foreground transition hover:bg-accent hover:text-foreground"
     >
-      {modeLabel}
+      <Icon className="h-3.5 w-3.5" />
     </button>
   );
 }

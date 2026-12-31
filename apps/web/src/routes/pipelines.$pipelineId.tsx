@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import { LiveLogViewer } from '#/components/live-log-viewer';
 import { PipelineDag } from '#/components/pipeline-dag';
 import {
-  formatDuration,
+  LiveDuration,
   shortRef,
   shortSha,
   StatusBadge,
@@ -20,6 +20,7 @@ import {
 } from '#/components/status-badge';
 import { Button } from '#/components/ui/button';
 import { api, type PipelineStatus } from '#/lib/api';
+import { usePermissions } from '#/lib/permissions';
 
 export const Route = createFileRoute('/pipelines/$pipelineId')({
   component: PipelineDetailPage,
@@ -34,6 +35,7 @@ const TERMINAL_PIPELINE_STATUSES = new Set<PipelineStatus>([
 function PipelineDetailPage() {
   const { pipelineId } = Route.useParams();
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
@@ -95,43 +97,54 @@ function PipelineDetailPage() {
 
   const selectedJob =
     pipeline.jobs.find((job) => job.id === selectedJobId) ?? null;
-  const canCancel = !TERMINAL_PIPELINE_STATUSES.has(pipeline.status);
+  const canCancel =
+    !TERMINAL_PIPELINE_STATUSES.has(pipeline.status) &&
+    can({ pipeline: ['cancel'] });
+  const succeededJobs = pipeline.jobs.filter(
+    (job) => job.status === 'SUCCEEDED',
+  ).length;
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="rounded-xl border border-border/80 bg-card/90 p-5 shadow-xs">
         <Link
           to="/projects/$projectId"
           params={{ projectId: pipeline.projectId }}
-          className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to project
         </Link>
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <StatusBadge status={pipeline.status} />
               <TrustBadge trust={pipeline.trust} />
-              <span className="inline-flex items-center gap-1 font-mono text-sm font-semibold">
-                <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-muted/50 px-2 py-0.5 font-mono text-xs font-semibold">
+                <GitBranch className="h-3.5 w-3.5 text-primary" />
                 {shortRef(pipeline.ref)}
               </span>
-              <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-background/70 px-2 py-0.5 font-mono text-xs text-muted-foreground">
                 <GitCommitHorizontal className="h-3.5 w-3.5" />
                 {shortSha(pipeline.commitSha)}
+              </span>
+              <span className="rounded-md bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                {succeededJobs} / {pipeline.jobs.length} jobs passed
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
               Triggered via{' '}
-              <span className="capitalize">
+              <span className="font-medium capitalize text-foreground/90">
                 {pipeline.triggerType.replace('_', ' ')}
               </span>{' '}
               · Duration{' '}
-              <span className="font-mono">
-                {formatDuration(pipeline.createdAt, pipeline.finishedAt)}
-              </span>{' '}
+              <LiveDuration
+                startedAt={pipeline.createdAt}
+                finishedAt={pipeline.finishedAt}
+                active={!TERMINAL_PIPELINE_STATUSES.has(pipeline.status)}
+                className="text-foreground/90"
+              />{' '}
               · Started {new Date(pipeline.createdAt).toLocaleString()}
             </p>
           </div>
@@ -151,7 +164,7 @@ function PipelineDetailPage() {
         </div>
 
         {cancelError ? (
-          <p className="mt-2 text-xs text-destructive">{cancelError}</p>
+          <p className="mt-3 text-xs text-destructive">{cancelError}</p>
         ) : null}
       </div>
 
