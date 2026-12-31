@@ -1,0 +1,21 @@
+[Unit]
+Description=Umbra CI Runner Agent (Ephemeral One-Shot EC2 VM)
+After=network-online.target umbra-instance-store.service docker.service umbra-docker-firewall.service
+Wants=network-online.target umbra-instance-store.service
+Requires=docker.service umbra-docker-firewall.service
+
+[Service]
+Type=oneshot
+User=umbra
+Group=umbra
+WorkingDirectory=/var/lib/umbra
+ExecStart=/usr/local/bin/ci-agent --once -config /etc/umbra/config.toml
+# With InstanceInitiatedShutdownBehavior=terminate, powering off terminates
+# the one-shot VM immediately after the single job completes or aborts.
+ExecStopPost=+/sbin/poweroff
+TimeoutStopSec=120s
+KillSignal=SIGTERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

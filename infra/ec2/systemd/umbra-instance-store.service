@@ -1,0 +1,13 @@
+[Unit]
+Description=Mount EC2 NVMe instance store with XFS pquota for Docker
+DefaultDependencies=no
+After=local-fs.target
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/umbra/setup-xfs-pquota.sh
+
+[Install]
+WantedBy=multi-user.target

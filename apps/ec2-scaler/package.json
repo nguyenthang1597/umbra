@@ -1,0 +1,25 @@
+{
+  "name": "@umbra/ec2-scaler",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
+  },
+  "dependencies": {
+    "@aws-sdk/client-ec2": "^3.1000.0",
+    "@libs/ci": "workspace:*",
+    "@libs/database": "workspace:*",
+    "@libs/logger": "workspace:*",
+    "@libs/metrics": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "oxlint": "^1.100.0"
+  }
+}

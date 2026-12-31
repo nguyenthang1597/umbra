@@ -1,0 +1,19 @@
+{
+  "Comment": "Zero-permission IAM role and instance profile for ephemeral EC2 CI runners. Privileged DinD jobs can reach IMDS on the VM, so attach NO policies to this role.",
+  "RoleName": "umbra-ci-runner-no-permissions",
+  "InstanceProfileName": "umbra-ci-runner-no-permissions",
+  "AssumeRolePolicyDocument": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": {
+          "Service": "ec2.amazonaws.com"
+        },
+        "Action": "sts:AssumeRole"
+      }
+    ]
+  },
+  "AttachedPolicyArns": [],
+  "InlinePolicies": {}
+}

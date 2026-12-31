@@ -1,0 +1,56 @@
+{
+  "LaunchTemplateName": "umbra-ci-runner",
+  "VersionDescription": "Ephemeral one-shot dind-vm runner template (IMDSv2 hop-limit 1, zero-permission IAM profile)",
+  "LaunchTemplateData": {
+    "ImageId": "ami-REPLACE_WITH_PREBAKED_UMBRA_RUNNER_AMI",
+    "InstanceType": "c7i.xlarge",
+    "InstanceInitiatedShutdownBehavior": "terminate",
+    "IamInstanceProfile": {
+      "Name": "umbra-ci-runner-no-permissions"
+    },
+    "MetadataOptions": {
+      "HttpEndpoint": "enabled",
+      "HttpTokens": "required",
+      "HttpPutResponseHopLimit": 1,
+      "InstanceMetadataTags": "disabled"
+    },
+    "BlockDeviceMappings": [
+      {
+        "DeviceName": "/dev/xvda",
+        "Ebs": {
+          "VolumeSize": 30,
+          "VolumeType": "gp3",
+          "Encrypted": true,
+          "DeleteOnTermination": true
+        }
+      }
+    ],
+    "Monitoring": {
+      "Enabled": false
+    },
+    "TagSpecifications": [
+      {
+        "ResourceType": "instance",
+        "Tags": [
+          {
+            "Key": "umbra:managed",
+            "Value": "true"
+          },
+          {
+            "Key": "umbra:isolation",
+            "Value": "dind-vm"
+          }
+        ]
+      },
+      {
+        "ResourceType": "volume",
+        "Tags": [
+          {
+            "Key": "umbra:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    ]
+  }
+}

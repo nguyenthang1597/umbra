@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply Umbra DOCKER-USER container egress firewall rules
+After=network-online.target docker.service
+Requires=docker.service
+Before=umbra-ci-agent.service umbra-ci-agent-ephemeral.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/umbra/docker-user.sh
+
+[Install]
+WantedBy=multi-user.target
