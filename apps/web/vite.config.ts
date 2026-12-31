@@ -1,5 +1,3 @@
-import contentCollections from '@content-collections/vite';
-import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { devtools } from '@tanstack/devtools-vite';
@@ -9,15 +7,10 @@ import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
 
 const config = defineConfig({
+  envDir: '../..',
   plugins: [
     devtools(),
-    paraglideVitePlugin({
-      outdir: './src/paraglide',
-      project: './project.inlang',
-      strategy: ['url', 'baseLocale'],
-    }),
     nitro({ rollupConfig: { external: [/^@sentry\//] } }),
-    contentCollections(),
     tailwindcss(),
     tanstackStart(),
     viteReact(),

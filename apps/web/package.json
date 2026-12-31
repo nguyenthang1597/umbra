@@ -10,11 +10,13 @@
     "generate-routes": "vite build",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint",
     "format": "prettier --write . && eslint --fix",
     "check": "prettier --check ."
   },
   "dependencies": {
+    "@libs/auth": "workspace:*",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/ai": "1.16.0",
     "@tanstack/ai-anthropic": "1.4.2",
@@ -33,6 +35,7 @@
     "@tanstack/react-start": "1.170.3",
     "@tanstack/router-core": "1.173.1",
     "@tanstack/store": "0.11.3",
+    "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",

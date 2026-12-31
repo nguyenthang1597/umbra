@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 type ThemeMode = 'light' | 'dark' | 'auto';
 
 const getInitialMode = (): ThemeMode => {
-  if (typeof window === 'undefined') {
+  if (globalThis.window === undefined) {
     return 'auto';
   }
 
-  const stored = window.localStorage.getItem('theme');
+  const stored = globalThis.localStorage.getItem('theme');
   if (stored === 'light' || stored === 'dark' || stored === 'auto') {
     return stored;
   }
@@ -16,7 +16,9 @@ const getInitialMode = (): ThemeMode => {
 };
 
 function applyThemeMode(mode: ThemeMode) {
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const prefersDark = globalThis.matchMedia(
+    '(prefers-color-scheme: dark)',
+  ).matches;
   let resolved = prefersDark ? 'dark' : 'light';
   if (mode !== 'auto') {
     resolved = mode;
@@ -26,9 +28,9 @@ function applyThemeMode(mode: ThemeMode) {
   document.documentElement.classList.add(resolved);
 
   if (mode === 'auto') {
-    document.documentElement.removeAttribute('data-theme');
+    delete document.documentElement.dataset.theme;
   } else {
-    document.documentElement.setAttribute('data-theme', mode);
+    document.documentElement.dataset.theme = mode;
   }
 
   document.documentElement.style.colorScheme = resolved;
@@ -48,7 +50,7 @@ export default function ThemeToggle() {
       return;
     }
 
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const media = globalThis.matchMedia('(prefers-color-scheme: dark)');
     const onChange = () => applyThemeMode('auto');
 
     media.addEventListener('change', onChange);
@@ -67,7 +69,7 @@ export default function ThemeToggle() {
     }
     setMode(nextMode);
     applyThemeMode(nextMode);
-    window.localStorage.setItem('theme', nextMode);
+    globalThis.localStorage.setItem('theme', nextMode);
   }
 
   let modeLabel = 'Light';
