@@ -1,7 +1,13 @@
 import { db } from "@deps/db";
 import { requireGitHub } from "@deps/github";
-import { handleRepositoryEvent } from "@libs/ci";
-import { toRepositoryEvent, verifySignature } from "@libs/github";
+import { redis } from "@deps/redis";
+import { handleInstallationEvent, handleRepositoryEvent } from "@libs/ci";
+import {
+  toInstallationEvent,
+  toRepositoryEvent,
+  verifySignature,
+} from "@libs/github";
+import { publishJobWakeup } from "@libs/storage";
 import Elysia from "elysia";
 import { createHash } from "node:crypto";
 
@@ -34,18 +40,36 @@ export const webhookRoutes = new Elysia({
       throw new BadRequestError("Missing delivery id");
     }
 
-    const event = toRepositoryEvent(
-      headers.get("x-github-event"),
-      parseJson(raw),
-    );
+    const eventName = headers.get("x-github-event");
+    const payload = parseJson(raw);
+    const delivery = {
+      bodyHash: createHash("sha256").update(raw).digest("hex"),
+      deliveryId,
+    };
+
+    const installationEvent = toInstallationEvent(eventName, payload);
+    if (installationEvent) {
+      const result = await handleInstallationEvent(
+        db.client,
+        delivery,
+        installationEvent,
+      );
+      return { pipelineIds: [], status: result.status };
+    }
+
+    const event = toRepositoryEvent(eventName, payload);
     if (!event) {
       return { pipelineIds: [], status: "ignored" };
     }
-    return handleRepositoryEvent(
+    const result = await handleRepositoryEvent(
       db.client,
       client,
-      { bodyHash: createHash("sha256").update(raw).digest("hex"), deliveryId },
+      delivery,
       event,
     );
+    await Promise.all(
+      result.queuedOrganizations.map((orgId) => publishJobWakeup(redis, orgId)),
+    );
+    return { pipelineIds: result.pipelineIds, status: result.status };
   },
 );

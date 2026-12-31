@@ -86,6 +86,9 @@ export const projectRoutes = new Elysia({
       if (!installation) {
         throw new NotFoundError("Installation not found");
       }
+      if (installation.suspendedAt !== null) {
+        throw new BadRequestError("The GitHub App installation is suspended");
+      }
       const repository = await requireGitHub().client.findRepository(
         installation.installationId,
         body.repository,

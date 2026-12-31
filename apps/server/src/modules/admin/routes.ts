@@ -1,0 +1,53 @@
+import { db } from "@deps/db";
+import { getOrganizationLimits, updateOrganizationLimits } from "@libs/ci";
+import Elysia from "elysia";
+import z from "zod";
+
+import { NotFoundError } from "../../libs/errors";
+import { access } from "../../plugins/access";
+
+const orgParams = z.object({ organizationId: z.string().min(1).max(128) });
+
+const limitsPatchBody = z
+  .strictObject({
+    allowGlobalFleet: z.boolean().optional(),
+    maxArtifactBytes: z.number().int().min(0).optional(),
+    maxConcurrentJobs: z.number().int().min(0).optional(),
+    maxJobTimeoutSeconds: z.number().int().min(1).optional(),
+    maxLogBytes: z.number().int().min(0).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one limit field must be provided",
+  });
+
+export const adminRoutes = new Elysia({ name: "admin", prefix: "/admin" })
+  .use(access)
+  .get(
+    "/organizations/:organizationId/limits",
+    { params: orgParams, platformAdmin: true },
+    async ({ params }) => {
+      const limits = await getOrganizationLimits(
+        db.client,
+        params.organizationId,
+      );
+      if (!limits) {
+        throw new NotFoundError("Organization not found");
+      }
+      return limits;
+    },
+  )
+  .patch(
+    "/organizations/:organizationId/limits",
+    { body: limitsPatchBody, params: orgParams, platformAdmin: true },
+    async ({ body, params }) => {
+      const limits = await updateOrganizationLimits(
+        db.client,
+        params.organizationId,
+        body,
+      );
+      if (!limits) {
+        throw new NotFoundError("Organization not found");
+      }
+      return limits;
+    },
+  );

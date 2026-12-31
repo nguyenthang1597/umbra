@@ -22,6 +22,9 @@ const isForeignWrite = (request: Request) => {
   if (!origin || request.method === "GET" || request.method === "HEAD") {
     return false;
   }
+  if (config.trustedOrigins.includes(origin)) {
+    return false;
+  }
   return origin !== new URL(config.baseUrl ?? request.url).origin;
 };
 

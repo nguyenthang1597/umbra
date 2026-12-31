@@ -1,7 +1,19 @@
 // oxlint-disable id-length no-magic-numbers typescript/no-non-null-assertion
 import { parseKeyring } from "@libs/ci";
 import { githubConfigFromEnv } from "@libs/github";
+import { storageConfigFromEnv } from "@libs/storage";
 import z from "zod";
+
+const parseOriginList = (raw: string | undefined): string[] => {
+  if (!raw) {
+    return [];
+  }
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => new URL(entry).origin);
+};
 
 const EnvSchema = z.object({
   BETTER_AUTH_URL: z.url().optional(),
@@ -25,10 +37,42 @@ const EnvSchema = z.object({
         };
       }),
     ),
+  TRUSTED_ORIGINS: z.string().optional(),
+  WEB_ORIGIN: z.url().optional(),
 });
 
 // oxlint-disable-next-line no-undef
 const env = EnvSchema.parse(Bun.env);
+
+const buildTrustedOrigins = (): string[] => {
+  const origins = new Set<string>();
+  if (env.BETTER_AUTH_URL) {
+    origins.add(new URL(env.BETTER_AUTH_URL).origin);
+  }
+  if (env.WEB_ORIGIN) {
+    origins.add(new URL(env.WEB_ORIGIN).origin);
+  }
+  for (const origin of parseOriginList(env.TRUSTED_ORIGINS)) {
+    origins.add(origin);
+  }
+  if (env.ENV === "development") {
+    origins.add("http://localhost:5173");
+    origins.add("http://127.0.0.1:5173");
+    origins.add(`http://localhost:${env.PORT}`);
+    origins.add(`http://127.0.0.1:${env.PORT}`);
+  }
+  return [...origins];
+};
+
+const resolveWebOrigin = (): string | undefined => {
+  if (env.WEB_ORIGIN) {
+    return new URL(env.WEB_ORIGIN).origin;
+  }
+  if (env.ENV === "development") {
+    return "http://localhost:5173";
+  }
+  return undefined;
+};
 
 export const config = {
   baseUrl: env.BETTER_AUTH_URL,
@@ -39,4 +83,7 @@ export const config = {
   port: env.PORT,
   redisUrl: env.REDIS_URL,
   secrets: env.SECRETS,
+  storage: storageConfigFromEnv(Bun.env),
+  trustedOrigins: buildTrustedOrigins(),
+  webOrigin: resolveWebOrigin(),
 };

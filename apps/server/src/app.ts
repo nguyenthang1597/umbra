@@ -1,15 +1,20 @@
+import { config } from "@config";
 import { getAuthOpenAPI } from "@deps/auth";
 import openapi from "@elysia/openapi";
 import Elysia from "elysia";
 
+import { adminRoutes } from "./modules/admin/routes";
 import { authRoutes } from "./modules/auth/routes";
 import { githubRoutes } from "./modules/github/routes";
 import { webhookRoutes } from "./modules/github/webhooks";
+import { jobRoutes } from "./modules/jobs/routes";
+import { metricsRoutes } from "./modules/metrics/routes";
 import { pipelineRoutes } from "./modules/pipelines/routes";
 import { projectRoutes } from "./modules/projects/routes";
 import { secretRoutes } from "./modules/projects/secrets";
 import { runnerRoutes } from "./modules/runners/routes";
 import { clientIp } from "./plugins/client-ip";
+import { createCorsPlugin } from "./plugins/cors";
 import { errors } from "./plugins/errors";
 import { metadata } from "./plugins/macro";
 
@@ -34,17 +39,21 @@ const v1 = new Elysia({ name: "v1", prefix: "/v1" })
     }),
   )
   .use(authRoutes)
+  .use(adminRoutes)
   .use(projectRoutes)
   .use(secretRoutes)
   .use(pipelineRoutes)
+  .use(jobRoutes)
   .use(runnerRoutes)
   .use(githubRoutes);
 
 export const app = new Elysia({})
+  .use(createCorsPlugin(config.trustedOrigins))
   .use(errors)
   .use(clientIp())
   .use(metadata().as("global"))
   .use(v1)
+  .use(metricsRoutes)
   .use(webhookRoutes)
   .get(
     "/",

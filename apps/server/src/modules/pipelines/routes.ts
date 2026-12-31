@@ -1,7 +1,9 @@
 import { db } from "@deps/db";
 import { requireGitHub } from "@deps/github";
+import { redis } from "@deps/redis";
 import { cancelPipeline, triggerManually } from "@libs/ci";
 import { schema } from "@libs/database";
+import { publishJobWakeup } from "@libs/storage";
 import { and, asc, desc, eq } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
@@ -10,7 +12,7 @@ import { BadRequestError, NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
 import { findProject } from "../projects/routes";
 
-const { jobs, pipelines } = schema;
+const { jobDependencies, jobs, pipelines } = schema;
 
 const projectParams = z.object({ projectId: z.uuid() });
 const pipelineParams = z.object({ pipelineId: z.uuid() });
@@ -29,6 +31,9 @@ const columns = {
 };
 
 const REJECTIONS = {
+  installation_suspended: new BadRequestError(
+    "The GitHub App installation is suspended",
+  ),
   no_pipeline_file: new BadRequestError("The ref has no pipeline file"),
   project_not_found: new NotFoundError("Project not found"),
   ref_not_found: new BadRequestError("No such branch or tag"),
@@ -72,6 +77,9 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (!result.ok) {
         throw REJECTIONS[result.reason];
       }
+      if (result.queued.length > 0) {
+        await publishJobWakeup(redis, organizationId);
+      }
       set.status = 201;
       return { error: result.error, id: result.pipelineId };
     },
@@ -92,19 +100,30 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (!pipeline) {
         throw new NotFoundError("Pipeline not found");
       }
-      const found = await db.client
-        .select({
-          attempt: jobs.attempt,
-          finishedAt: jobs.finishedAt,
-          id: jobs.id,
-          name: jobs.name,
-          startedAt: jobs.startedAt,
-          status: jobs.status,
-        })
-        .from(jobs)
-        .where(eq(jobs.pipelineId, pipeline.id))
-        .orderBy(asc(jobs.name));
-      return { ...pipeline, jobs: found };
+      const [found, dependencies] = await Promise.all([
+        db.client
+          .select({
+            attempt: jobs.attempt,
+            finishedAt: jobs.finishedAt,
+            id: jobs.id,
+            name: jobs.name,
+            queuedAt: jobs.queuedAt,
+            requiredTags: jobs.requiredTags,
+            startedAt: jobs.startedAt,
+            status: jobs.status,
+          })
+          .from(jobs)
+          .where(eq(jobs.pipelineId, pipeline.id))
+          .orderBy(asc(jobs.name)),
+        db.client
+          .select({
+            dependsOnJobId: jobDependencies.dependsOnJobId,
+            jobId: jobDependencies.jobId,
+          })
+          .from(jobDependencies)
+          .where(eq(jobDependencies.pipelineId, pipeline.id)),
+      ]);
+      return { ...pipeline, dependencies, jobs: found };
     },
   )
   .post(

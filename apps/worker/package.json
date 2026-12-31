@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "bun --env-file=../../.env --watch src/index.ts",
     "start": "bun src/index.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix"
   },
   "dependencies": {
     "@libs/ci": "workspace:*",
@@ -14,7 +16,13 @@
     "@libs/events": "workspace:*",
     "@libs/github": "workspace:*",
     "@libs/logger": "workspace:*",
+    "@libs/metrics": "workspace:*",
     "@libs/queue": "workspace:*",
+    "@libs/storage": "workspace:*",
+    "ioredis": "catalog:",
     "zod": "catalog:"
+  },
+  "devDependencies": {
+    "oxlint": "^1.100.0"
   }
 }

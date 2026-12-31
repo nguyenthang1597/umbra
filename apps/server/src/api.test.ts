@@ -7,6 +7,8 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { createHmac, createVerify, generateKeyPairSync } from "node:crypto";
 
+import type { app as ServerApp } from "./app";
+
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
 
@@ -25,6 +27,45 @@ const PIPELINE = JSON.stringify({
   version: 1,
 });
 
+const push = () => ({
+  deleted: false,
+  head_commit: { id: randomSha() },
+  installation: { id: INSTALLATION },
+  ref: "refs/heads/main",
+  repository: { full_name: "acme/app", id: REPOSITORY },
+});
+
+const pullRequest = (headRepository: number) => ({
+  action: "opened",
+  installation: { id: INSTALLATION },
+  pull_request: {
+    head: { repo: { id: headRepository }, sha: randomSha() },
+    number: 7,
+  },
+  repository: { full_name: "acme/app", id: REPOSITORY },
+});
+
+const until = async (condition: () => unknown) => {
+  for (let tries = 0; tries < 200; tries += 1) {
+    if (await condition()) {
+      return;
+    }
+    await Bun.sleep(100);
+  }
+  throw new Error("Timed out");
+};
+
+const getPipelineTrust = async (
+  dbClient: ReturnType<typeof createDb>["client"],
+  id: string,
+) => {
+  const [row] = await dbClient
+    .select()
+    .from(schema.pipelines)
+    .where(eq(schema.pipelines.id, id));
+  return row!.trust;
+};
+
 describe.skipIf(!databaseUrl || !redisUrl)("control plane API", () => {
   const keys = generateKeyPairSync("rsa", {
     modulusLength: 2048,
@@ -35,7 +76,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("control plane API", () => {
   const tokenRequests: unknown[] = [];
   let github: ReturnType<typeof Bun.serve>;
   let database: ReturnType<typeof createDb>;
-  let app: typeof import("./app").app;
+  let app: typeof ServerApp;
   let base: string;
   let environment: Record<string, string>;
   const organizations: string[] = [];
@@ -193,34 +234,6 @@ describe.skipIf(!databaseUrl || !redisUrl)("control plane API", () => {
       "x-github-event": event,
       "x-hub-signature-256": `sha256=${signature}`,
     });
-  };
-
-  const push = () => ({
-    deleted: false,
-    head_commit: { id: randomSha() },
-    installation: { id: INSTALLATION },
-    ref: "refs/heads/main",
-    repository: { full_name: "acme/app", id: REPOSITORY },
-  });
-
-  const pullRequest = (headRepository: number) => ({
-    action: "opened",
-    installation: { id: INSTALLATION },
-    pull_request: {
-      head: { repo: { id: headRepository }, sha: randomSha() },
-      number: 7,
-    },
-    repository: { full_name: "acme/app", id: REPOSITORY },
-  });
-
-  const until = async (condition: () => unknown) => {
-    for (let tries = 0; tries < 200; tries += 1) {
-      if (await condition()) {
-        return;
-      }
-      await Bun.sleep(100);
-    }
-    throw new Error("Timed out");
   };
 
   let owner: Awaited<ReturnType<typeof signIn>>;
@@ -474,15 +487,12 @@ describe.skipIf(!databaseUrl || !redisUrl)("control plane API", () => {
     expect(own.json.status).toBe("ignored");
     expect((await webhook("ping", { zen: "hi" })).json.status).toBe("ignored");
 
-    const trust = async (id: string) => {
-      const [row] = await database.client
-        .select()
-        .from(schema.pipelines)
-        .where(eq(schema.pipelines.id, id));
-      return row!.trust;
-    };
-    expect(await trust(created.json.pipelineIds[0])).toBe("trusted");
-    expect(await trust(fork.json.pipelineIds[0])).toBe("untrusted");
+    expect(
+      await getPipelineTrust(database.client, created.json.pipelineIds[0]),
+    ).toBe("trusted");
+    expect(
+      await getPipelineTrust(database.client, fork.json.pipelineIds[0]),
+    ).toBe("untrusted");
   });
 
   test("the worker reports statuses and recovers lost leases", async () => {
@@ -524,5 +534,86 @@ describe.skipIf(!databaseUrl || !redisUrl)("control plane API", () => {
 
     expect(response.status).toBe(200);
     expect(Object.keys(response.json.paths)).toContain("/v1/projects/");
+  });
+
+  test("manages organization limits as platform admin", async () => {
+    expect(
+      (
+        await owner.call(
+          "GET",
+          `/v1/admin/organizations/${organizationId}/limits`,
+        )
+      ).status,
+    ).toBe(403);
+
+    const admin = await signIn("admin");
+    const initial = await admin.call(
+      "GET",
+      `/v1/admin/organizations/${organizationId}/limits`,
+    );
+    expect(initial.status).toBe(200);
+    expect(initial.json.allowGlobalFleet).toBe(false);
+
+    const updated = await admin.call(
+      "PATCH",
+      `/v1/admin/organizations/${organizationId}/limits`,
+      { allowGlobalFleet: true, maxConcurrentJobs: 25 },
+    );
+    expect(updated.status).toBe(200);
+    expect(updated.json).toMatchObject({
+      allowGlobalFleet: true,
+      maxConcurrentJobs: 25,
+    });
+
+    expect(
+      (await admin.call("GET", "/v1/admin/organizations/missing-org/limits"))
+        .status,
+    ).toBe(404);
+  });
+
+  test("handles GitHub installation suspend, unsuspend, and uninstall webhooks", async () => {
+    const suspend = await webhook("installation", {
+      action: "suspend",
+      installation: { id: INSTALLATION },
+    });
+    expect(suspend.status).toBe(200);
+    expect(suspend.json.status).toBe("suspended");
+
+    // Suspended installation blocks manual triggers and push webhooks.
+    expect(
+      (
+        await owner.call("POST", `/v1/projects/${projectId}/pipelines`, {})
+      ).status,
+    ).toBe(400);
+    expect((await webhook("push", push())).json.status).toBe("ignored");
+
+    const unsuspend = await webhook("installation", {
+      action: "unsuspend",
+      installation: { id: INSTALLATION },
+    });
+    expect(unsuspend.status).toBe(200);
+    expect(unsuspend.json.status).toBe("unsuspended");
+    expect(
+      (
+        await owner.call("POST", `/v1/projects/${projectId}/pipelines`, {})
+      ).status,
+    ).toBe(201);
+
+    const deleted = await webhook("installation", {
+      action: "deleted",
+      installation: { id: INSTALLATION },
+    });
+    expect(deleted.status).toBe(200);
+    expect(deleted.json.status).toBe("uninstalled");
+
+    // Uninstalled detaches projects while preserving them.
+    const [project] = await database.client
+      .select({ scmInstallationId: schema.projects.scmInstallationId })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, projectId));
+    expect(project?.scmInstallationId).toBeNull();
+    expect((await owner.call("GET", "/v1/github/installations")).json).toEqual(
+      [],
+    );
   });
 });

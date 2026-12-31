@@ -1,11 +1,21 @@
 import { db } from "@deps/db";
-import { issueRegistrationToken } from "@libs/ci";
+import { issueRegistrationToken, listRunners, revokeRunner } from "@libs/ci";
 import Elysia from "elysia";
+import z from "zod";
 
+import { NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
+
+const runnerParams = z.object({ runnerId: z.uuid() });
 
 export const runnerRoutes = new Elysia({ name: "runners" })
   .use(access)
+  .get(
+    "/runners",
+    { orgPermission: { runner: ["read"] } },
+    ({ organizationId }) =>
+      listRunners(db.client, { organizationId, scope: "organization" }),
+  )
   .post(
     "/runners/registration-tokens",
     { orgPermission: { runner: ["register"] } },
@@ -13,6 +23,23 @@ export const runnerRoutes = new Elysia({ name: "runners" })
       set.status = 201;
       return issueRegistrationToken(db.client, { organizationId, userId });
     },
+  )
+  .post(
+    "/runners/:runnerId/revoke",
+    { orgPermission: { runner: ["revoke"] }, params: runnerParams },
+    async ({ organizationId, params }) => {
+      const revoked = await revokeRunner(db.client, params.runnerId, {
+        organizationId,
+        scope: "organization",
+      });
+      if (!revoked) {
+        throw new NotFoundError("Runner not found");
+      }
+      return revoked;
+    },
+  )
+  .get("/admin/fleet/runners", { platformAdmin: true }, () =>
+    listRunners(db.client, { scope: "global" }),
   )
   .post(
     "/admin/fleet/registration-tokens",
@@ -23,5 +50,18 @@ export const runnerRoutes = new Elysia({ name: "runners" })
         organizationId: null,
         userId,
       });
+    },
+  )
+  .post(
+    "/admin/fleet/runners/:runnerId/revoke",
+    { params: runnerParams, platformAdmin: true },
+    async ({ params }) => {
+      const revoked = await revokeRunner(db.client, params.runnerId, {
+        scope: "global",
+      });
+      if (!revoked) {
+        throw new NotFoundError("Runner not found");
+      }
+      return revoked;
     },
   );

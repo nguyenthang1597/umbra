@@ -23,9 +23,12 @@ export const auth = betterAuth({
     ipAddress: {
       ipAddressHeaders: [CLIENT_IP_HEADER],
     },
-    useSecureCookies: true,
+    useSecureCookies:
+      config.env !== "development" ||
+      Boolean(config.baseUrl?.startsWith("https://")),
   },
   basePath: "/",
+  baseURL: config.baseUrl,
   database: drizzleAdapter(db.client, {
     provider: "pg",
     schema,
@@ -44,13 +47,14 @@ export const auth = betterAuth({
   },
   emailVerification: {
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ token, user }) => {
+    sendVerificationEmail: async ({ url, user }) => {
       // No fixed jobId: BullMQ would silently drop a resend while the
-      // previous job is retained.
+      // Previous job is retained.
       await emailVerificationQueue
         .add({
+          email: user.email,
           name: user.name,
-          token,
+          url,
         })
         .catch((error) =>
           // The token and URL grant access to the account; never log them.
@@ -82,6 +86,7 @@ export const auth = betterAuth({
     preserveSessionInDatabase: true,
     storeSessionInDatabase: true,
   },
+  trustedOrigins: config.trustedOrigins,
   verification: {
     storeInDatabase: true,
   },
