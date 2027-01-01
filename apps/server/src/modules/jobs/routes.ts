@@ -15,6 +15,7 @@ import Elysia from "elysia";
 import Redis from "ioredis";
 import z from "zod";
 
+import { recordAudit } from "../../libs/audit";
 import { ConflictError, NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
 
@@ -312,7 +313,7 @@ export const jobRoutes = new Elysia({ name: "jobs" })
       orgPermission: { pipeline: ["trigger"] },
       params: jobParams,
     },
-    async ({ organizationId, params, set }) => {
+    async ({ organizationId, params, request, set, userId }) => {
       const result = await rerunJob(db.client, {
         jobId: params.jobId,
         organizationId,
@@ -324,6 +325,14 @@ export const jobRoutes = new Elysia({ name: "jobs" })
         throw new ConflictError(RERUN_CONFLICTS[result.reason]);
       }
       await publishJobWakeup(redis, organizationId);
+      await recordAudit(request, {
+        action: "job.rerun",
+        actorUserId: userId,
+        metadata: { pipelineId: result.pipelineId },
+        organizationId,
+        resourceId: params.jobId,
+        resourceType: "job",
+      });
       set.status = 202;
       return {
         jobId: params.jobId,

@@ -7,6 +7,7 @@ import {
 import Elysia from "elysia";
 import z from "zod";
 
+import { recordAudit } from "../../libs/audit";
 import { NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
 
@@ -46,7 +47,7 @@ export const adminRoutes = new Elysia({ name: "admin", prefix: "/admin" })
   .patch(
     "/organizations/:organizationId/limits",
     { body: limitsPatchBody, params: orgParams, platformAdmin: true },
-    async ({ body, params }) => {
+    async ({ body, params, request, userId }) => {
       const limits = await updateOrganizationLimits(
         db.client,
         params.organizationId,
@@ -55,6 +56,14 @@ export const adminRoutes = new Elysia({ name: "admin", prefix: "/admin" })
       if (!limits) {
         throw new NotFoundError("Organization not found");
       }
+      await recordAudit(request, {
+        action: "admin.limits.update",
+        actorUserId: userId,
+        metadata: body,
+        organizationId: params.organizationId,
+        resourceId: params.organizationId,
+        resourceType: "organization",
+      });
       return limits;
     },
   );

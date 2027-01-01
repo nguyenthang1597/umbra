@@ -8,6 +8,7 @@ import { and, asc, desc, eq, lt, or } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
 
+import { recordAudit } from "../../libs/audit";
 import {
   BadRequestError,
   ConflictError,
@@ -32,6 +33,7 @@ const listPipelinesQuery = z.object({
 
 const columns = {
   commitSha: pipelines.commitSha,
+  concurrencyGroup: pipelines.concurrencyGroup,
   createdAt: pipelines.createdAt,
   error: pipelines.error,
   finishedAt: pipelines.finishedAt,
@@ -110,7 +112,7 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       orgPermission: { pipeline: ["trigger"] },
       params: projectParams,
     },
-    async ({ body, organizationId, params, set, userId }) => {
+    async ({ body, organizationId, params, request, set, userId }) => {
       const result = await triggerManually(db.client, requireGitHub().client, {
         organizationId,
         projectId: params.projectId,
@@ -123,6 +125,14 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (result.queued.length > 0) {
         await publishJobWakeup(redis, organizationId);
       }
+      await recordAudit(request, {
+        action: "pipeline.trigger",
+        actorUserId: userId,
+        metadata: { projectId: params.projectId, ref: body.ref ?? null },
+        organizationId,
+        resourceId: result.pipelineId,
+        resourceType: "pipeline",
+      });
       set.status = 201;
       return { error: result.error, id: result.pipelineId };
     },
@@ -172,7 +182,7 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
   .post(
     "/pipelines/:pipelineId/cancel",
     { orgPermission: { pipeline: ["cancel"] }, params: pipelineParams },
-    async ({ organizationId, params, set }) => {
+    async ({ organizationId, params, request, set, userId }) => {
       const found = await cancelPipeline(db.client, {
         organizationId,
         pipelineId: params.pipelineId,
@@ -180,6 +190,13 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (!found) {
         throw new NotFoundError("Pipeline not found");
       }
+      await recordAudit(request, {
+        action: "pipeline.cancel",
+        actorUserId: userId,
+        organizationId,
+        resourceId: params.pipelineId,
+        resourceType: "pipeline",
+      });
       set.status = 202;
     },
   )
@@ -194,7 +211,7 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       orgPermission: { pipeline: ["trigger"] },
       params: pipelineParams,
     },
-    async ({ body, organizationId, params, set }) => {
+    async ({ body, organizationId, params, request, set, userId }) => {
       const result = await rerunPipeline(db.client, {
         failedOnly: body?.failedOnly ?? false,
         organizationId,
@@ -209,6 +226,14 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (result.queued.length > 0) {
         await publishJobWakeup(redis, organizationId);
       }
+      await recordAudit(request, {
+        action: "pipeline.rerun",
+        actorUserId: userId,
+        metadata: { failedOnly: body?.failedOnly ?? false },
+        organizationId,
+        resourceId: result.pipelineId,
+        resourceType: "pipeline",
+      });
       set.status = 202;
       return {
         pipelineId: result.pipelineId,

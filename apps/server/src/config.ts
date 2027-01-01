@@ -16,6 +16,10 @@ const parseOriginList = (raw: string | undefined): string[] => {
 };
 
 const EnvSchema = z.object({
+  ALLOW_PRIVATE_WEBHOOK_URLS: z
+    .enum(["true", "false", "1", "0"])
+    .optional()
+    .transform((value) => value === "true" || value === "1"),
   BETTER_AUTH_URL: z.url().optional(),
   DATABASE_URL: z.url(),
   ENCRYPTION_KEYS: z.string().transform(parseKeyring),
@@ -75,6 +79,7 @@ const resolveWebOrigin = (): string | undefined => {
 };
 
 export const config = {
+  allowPrivateWebhookUrls: Boolean(env.ALLOW_PRIVATE_WEBHOOK_URLS),
   baseUrl: env.BETTER_AUTH_URL,
   databaseUrl: env.DATABASE_URL,
   env: env.ENV,

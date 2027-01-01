@@ -6,6 +6,7 @@ import { and, asc, eq } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
 
+import { recordAudit } from "../../libs/audit";
 import {
   ConflictError,
   isUniqueViolation,
@@ -62,7 +63,7 @@ export const secretRoutes = new Elysia({
       orgPermission: { secret: ["create"] },
       params: projectParams,
     },
-    async ({ body, organizationId, params, set, userId }) => {
+    async ({ body, organizationId, params, request, set, userId }) => {
       await findProject(organizationId, params.projectId);
       const scope = {
         key: body.key,
@@ -83,6 +84,14 @@ export const secretRoutes = new Elysia({
           }
           throw error;
         });
+      await recordAudit(request, {
+        action: "secret.create",
+        actorUserId: userId,
+        metadata: { key: body.key, projectId: params.projectId },
+        organizationId,
+        resourceId: body.key,
+        resourceType: "secret",
+      });
       set.status = 201;
       return created;
     },
@@ -94,7 +103,7 @@ export const secretRoutes = new Elysia({
       orgPermission: { secret: ["rotate"] },
       params: secretParams,
     },
-    async ({ body, organizationId, params }) => {
+    async ({ body, organizationId, params, request, userId }) => {
       const scope = { ...params, organizationId };
       const [rotated] = await db.client
         .update(secrets)
@@ -104,13 +113,21 @@ export const secretRoutes = new Elysia({
       if (!rotated) {
         throw new NotFoundError("Secret not found");
       }
+      await recordAudit(request, {
+        action: "secret.rotate",
+        actorUserId: userId,
+        metadata: { key: params.key, projectId: params.projectId },
+        organizationId,
+        resourceId: params.key,
+        resourceType: "secret",
+      });
       return rotated;
     },
   )
   .delete(
     "/:key",
     { orgPermission: { secret: ["delete"] }, params: secretParams },
-    async ({ organizationId, params, set }) => {
+    async ({ organizationId, params, request, set, userId }) => {
       const deleted = await db.client
         .delete(secrets)
         .where(matching({ ...params, organizationId }))
@@ -118,6 +135,14 @@ export const secretRoutes = new Elysia({
       if (deleted.length === 0) {
         throw new NotFoundError("Secret not found");
       }
+      await recordAudit(request, {
+        action: "secret.delete",
+        actorUserId: userId,
+        metadata: { key: params.key, projectId: params.projectId },
+        organizationId,
+        resourceId: params.key,
+        resourceType: "secret",
+      });
       set.status = 204;
     },
   );

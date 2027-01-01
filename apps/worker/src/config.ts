@@ -1,10 +1,18 @@
-import { parseRetentionConfig } from "@libs/ci";
+import { parseKeyring, parseRetentionConfig } from "@libs/ci";
 import { githubConfigFromEnv } from "@libs/github";
 import { registryConfigFromEnv, storageConfigFromEnv } from "@libs/storage";
 import { z } from "zod";
 
 const ConfigSchema = z.object({
+  ALLOW_PRIVATE_WEBHOOK_URLS: z
+    .enum(["true", "false", "1", "0"])
+    .optional()
+    .transform((value) => value === "true" || value === "1"),
   DATABASE_URL: z.url(),
+  ENCRYPTION_KEYS: z
+    .string()
+    .optional()
+    .transform((value) => (value ? parseKeyring(value) : undefined)),
   ENV: z.enum(["development", "production", "staging"]).default("development"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://localhost:6379"),
   WEB_ORIGIN: z.url().optional(),
@@ -38,10 +46,12 @@ export type EmailConfig = NonNullable<ReturnType<typeof emailConfigFromEnv>>;
 const env = ConfigSchema.parse(process.env);
 
 export const config = {
+  allowPrivateWebhookUrls: Boolean(env.ALLOW_PRIVATE_WEBHOOK_URLS),
   databaseUrl: env.DATABASE_URL,
   email: emailConfigFromEnv(process.env),
   env: env.ENV,
   github: githubConfigFromEnv(process.env),
+  keyring: env.ENCRYPTION_KEYS,
   metricsPort: env.WORKER_METRICS_PORT,
   redisUrl: env.REDIS_URL,
   registry: registryConfigFromEnv(process.env),

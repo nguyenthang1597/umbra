@@ -4,11 +4,13 @@ import openapi from "@elysia/openapi";
 import Elysia from "elysia";
 
 import { adminRoutes } from "./modules/admin/routes";
+import { auditRoutes } from "./modules/audit/routes";
 import { authRoutes } from "./modules/auth/routes";
 import { githubRoutes } from "./modules/github/routes";
 import { webhookRoutes } from "./modules/github/webhooks";
 import { jobRoutes } from "./modules/jobs/routes";
 import { metricsRoutes } from "./modules/metrics/routes";
+import { notificationRoutes } from "./modules/notifications/routes";
 import { pipelineRoutes } from "./modules/pipelines/routes";
 import { projectRoutes } from "./modules/projects/routes";
 import { secretRoutes } from "./modules/projects/secrets";
@@ -40,6 +42,8 @@ const v1 = new Elysia({ name: "v1", prefix: "/v1" })
   )
   .use(authRoutes)
   .use(adminRoutes)
+  .use(auditRoutes)
+  .use(notificationRoutes)
   .use(projectRoutes)
   .use(secretRoutes)
   .use(pipelineRoutes)

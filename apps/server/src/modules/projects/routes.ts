@@ -1,10 +1,13 @@
 import { db } from "@deps/db";
 import { requireGitHub } from "@deps/github";
+import { requireObjectStore } from "@deps/storage";
+import { deleteProjectCache, listProjectCaches } from "@libs/ci";
 import { schema } from "@libs/database";
 import { and, asc, eq } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
 
+import { recordAudit } from "../../libs/audit";
 import {
   BadRequestError,
   ConflictError,
@@ -17,6 +20,7 @@ const { projects, scmInstallations } = schema;
 
 const name = z.string().trim().min(1).max(100);
 const projectParams = z.object({ projectId: z.uuid() });
+const cacheParams = z.object({ cacheId: z.uuid(), projectId: z.uuid() });
 
 const columns = {
   createdAt: projects.createdAt,
@@ -73,7 +77,7 @@ export const projectRoutes = new Elysia({
       }),
       orgPermission: { project: ["create"] },
     },
-    async ({ body, organizationId, set }) => {
+    async ({ body, organizationId, request, set, userId }) => {
       const [installation] = await db.client
         .select()
         .from(scmInstallations)
@@ -111,6 +115,14 @@ export const projectRoutes = new Elysia({
         })
         .returning(columns)
         .catch(nameTaken);
+      await recordAudit(request, {
+        action: "project.create",
+        actorUserId: userId,
+        metadata: { name: project!.name, repoUrl: project!.repoUrl },
+        organizationId,
+        resourceId: project!.id,
+        resourceType: "project",
+      });
       set.status = 201;
       return project;
     },
@@ -136,7 +148,7 @@ export const projectRoutes = new Elysia({
       orgPermission: { project: ["update"] },
       params: projectParams,
     },
-    async ({ body, organizationId, params }) => {
+    async ({ body, organizationId, params, request, userId }) => {
       const [project] = await db.client
         .update(projects)
         .set(body)
@@ -146,13 +158,21 @@ export const projectRoutes = new Elysia({
       if (!project) {
         throw new NotFoundError("Project not found");
       }
+      await recordAudit(request, {
+        action: "project.update",
+        actorUserId: userId,
+        metadata: body,
+        organizationId,
+        resourceId: project.id,
+        resourceType: "project",
+      });
       return project;
     },
   )
   .delete(
     "/:projectId",
     { orgPermission: { project: ["delete"] }, params: projectParams },
-    async ({ organizationId, params, set }) => {
+    async ({ organizationId, params, request, set, userId }) => {
       const deleted = await db.client
         .delete(projects)
         .where(inOrganization(organizationId, params.projectId))
@@ -160,6 +180,53 @@ export const projectRoutes = new Elysia({
       if (deleted.length === 0) {
         throw new NotFoundError("Project not found");
       }
+      await recordAudit(request, {
+        action: "project.delete",
+        actorUserId: userId,
+        organizationId,
+        resourceId: params.projectId,
+        resourceType: "project",
+      });
+      set.status = 204;
+    },
+  )
+  .get(
+    "/:projectId/caches",
+    { orgPermission: { project: ["read"] }, params: projectParams },
+    async ({ organizationId, params }) => {
+      await findProject(organizationId, params.projectId);
+      return listProjectCaches(db.client, {
+        organizationId,
+        projectId: params.projectId,
+      });
+    },
+  )
+  .delete(
+    "/:projectId/caches/:cacheId",
+    { orgPermission: { project: ["update"] }, params: cacheParams },
+    async ({ organizationId, params, request, set, userId }) => {
+      await findProject(organizationId, params.projectId);
+      const objectKey = await deleteProjectCache(db.client, {
+        cacheId: params.cacheId,
+        organizationId,
+        projectId: params.projectId,
+      });
+      if (!objectKey) {
+        throw new NotFoundError("Cache entry not found");
+      }
+      try {
+        await requireObjectStore().deleteObject(objectKey);
+      } catch {
+        // Object may already be absent or storage unconfigured in local dev.
+      }
+      await recordAudit(request, {
+        action: "cache.delete",
+        actorUserId: userId,
+        metadata: { projectId: params.projectId },
+        organizationId,
+        resourceId: params.cacheId,
+        resourceType: "cache",
+      });
       set.status = 204;
     },
   );

@@ -1,4 +1,5 @@
 import {
+  dispatchPendingNotifications,
   findAttemptsNeedingArchive,
   recordAttemptLogUri,
   reportStatuses,
@@ -29,6 +30,7 @@ import { startLoop } from "./loop";
 const SWEEP_INTERVAL_MS = 5000;
 const REPORT_INTERVAL_MS = 2000;
 const ARCHIVE_INTERVAL_MS = 5000;
+const NOTIFICATION_INTERVAL_MS = 2000;
 
 const logger = createLogger({
   env: config.env,
@@ -249,6 +251,30 @@ if (config.github) {
     ),
   );
 }
+
+loops.push(
+  startLoop(
+    async () => {
+      const { delivered, errors, failed } = await dispatchPendingNotifications(
+        database.client,
+        {
+          allowPrivate: config.allowPrivateWebhookUrls,
+          detailsBaseUrl: config.webOrigin,
+          keyring: config.keyring,
+        },
+      );
+      logErrors(errors, "Could not deliver a notification");
+      if (delivered > 0 || failed > 0) {
+        logger.info(
+          { delivered, failed },
+          "Notification dispatch pass completed",
+        );
+      }
+    },
+    NOTIFICATION_INTERVAL_MS,
+    (err) => logger.error({ err }, "Notification dispatch loop failed"),
+  ),
+);
 
 logger.info("Worker started");
 
