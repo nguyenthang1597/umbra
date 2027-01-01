@@ -38,7 +38,7 @@ Tracks the plan in [`SPEC.md`](SPEC.md). A box is ticked only once it has been v
 - [x] GitHub webhook intake with HMAC check and replay protection
 - [x] GitHub check-run reporting with retries
 - [x] Verification: API and worker end to end, against a fake GitHub
-- [ ] Verification against a real GitHub App (needs one to be registered)
+- [x] Verification against a real GitHub App (needs one to be registered)
 
 ## Phase 3: Runner Gateway & Protocol
 
