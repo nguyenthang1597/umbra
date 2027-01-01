@@ -665,6 +665,52 @@ const decryptChannelSecret = (
 };
 
 /**
+ * Sends a single outbound webhook POST after SSRF URL/DNS validation.
+ * HTTP redirects (3xx) are never followed (`redirect: "manual"`) so a public
+ * endpoint cannot redirect delivery to private or link-local/IMDS addresses.
+ */
+export const postWebhookSafely = async (input: {
+  allowPrivate?: boolean;
+  body: string;
+  fetchImpl?: typeof fetch;
+  headers: Record<string, string>;
+  timeoutMs?: number;
+  url: string;
+}): Promise<{ ok: true; statusCode: number } | { ok: false; statusCode: number | null; error: string }> => {
+  const checked = await validateWebhookUrl(input.url, {
+    allowPrivate: input.allowPrivate,
+  });
+  if (!checked.ok) {
+    return { error: checked.error, ok: false, statusCode: null };
+  }
+
+  const sendFetch = input.fetchImpl ?? fetch;
+  const response = await sendFetch(checked.url.toString(), {
+    body: input.body,
+    headers: input.headers,
+    method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(input.timeoutMs ?? REQUEST_TIMEOUT_MS),
+  });
+  const statusCode = response.status;
+  if (statusCode >= 300 && statusCode < 400) {
+    return {
+      error: `Webhook endpoint returned HTTP ${statusCode} redirect, which is blocked to prevent SSRF`,
+      ok: false,
+      statusCode,
+    };
+  }
+  if (!response.ok) {
+    return {
+      error: `Endpoint returned HTTP ${statusCode}`,
+      ok: false,
+      statusCode,
+    };
+  }
+  return { ok: true, statusCode };
+};
+
+/**
  * Claims and delivers pending outbound notifications with SSRF checks, HMAC
  * signing, and exponential backoff retries.
  */
@@ -677,7 +723,6 @@ export const dispatchPendingNotifications = async (
     keyring?: Keyring;
   },
 ): Promise<{ delivered: number; failed: number; errors: unknown[] }> => {
-  const sendFetch = options?.fetchImpl ?? fetch;
   let delivered = 0;
   let failed = 0;
   const errors: unknown[] = [];
@@ -704,13 +749,6 @@ export const dispatchPendingNotifications = async (
     const attemptNumber = delivery.attempts + 1;
     let statusCode: number | null = null;
     try {
-      const checked = await validateWebhookUrl(channel.url, {
-        allowPrivate: options?.allowPrivate,
-      });
-      if (!checked.ok) {
-        throw new Error(checked.error);
-      }
-
       const bodyObject = formatNotificationBody(
         channel.kind,
         delivery.event,
@@ -733,15 +771,16 @@ export const dispatchPendingNotifications = async (
         );
       }
 
-      const response = await sendFetch(checked.url.toString(), {
+      const result = await postWebhookSafely({
+        allowPrivate: options?.allowPrivate,
         body: rawBody,
+        fetchImpl: options?.fetchImpl,
         headers,
-        method: "POST",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        url: channel.url,
       });
-      statusCode = response.status;
-      if (!response.ok) {
-        throw new Error(`Endpoint returned HTTP ${response.status}`);
+      ({ statusCode } = result);
+      if (!result.ok) {
+        throw new Error(result.error);
       }
 
       await db

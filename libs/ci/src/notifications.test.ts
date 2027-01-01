@@ -4,6 +4,7 @@ import { scrubAuditMetadata } from "./audit";
 import {
   formatNotificationBody,
   isBlockedIp,
+  postWebhookSafely,
   signWebhookPayload,
   validateWebhookUrlSyntax,
 } from "./notifications";
@@ -102,6 +103,47 @@ describe("notification SSRF & formatting", () => {
     const embeds = discord.embeds as { title: string; url: string }[];
     expect(embeds[0]?.title).toBe("Pipeline recovered");
     expect(embeds[0]?.url).toBe("https://ci.example.com/pipelines/pipe-1");
+  });
+
+  test("postWebhookSafely blocks HTTP redirects and passes redirect: manual", async () => {
+    let seenRedirectMode: RequestRedirect | undefined;
+    const redirectFetch = ((
+      _url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      seenRedirectMode = init?.redirect;
+      return Promise.resolve(
+        new Response(null, {
+          headers: { location: "http://169.254.169.254/latest/meta-data/" },
+          status: 302,
+        }),
+      );
+    }) as typeof fetch;
+
+    const blocked = await postWebhookSafely({
+      allowPrivate: true,
+      body: '{"ok":true}',
+      fetchImpl: redirectFetch,
+      headers: { "content-type": "application/json" },
+      url: "http://127.0.0.1:4100/hook",
+    });
+    expect(seenRedirectMode).toBe("manual");
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.statusCode).toBe(302);
+      expect(blocked.error).toContain("redirect");
+    }
+
+    const okFetch = (() =>
+      Promise.resolve(new Response("ok", { status: 200 }))) as unknown as typeof fetch;
+    const delivered = await postWebhookSafely({
+      allowPrivate: true,
+      body: '{"ok":true}',
+      fetchImpl: okFetch,
+      headers: { "content-type": "application/json" },
+      url: "http://127.0.0.1:4100/hook",
+    });
+    expect(delivered).toEqual({ ok: true, statusCode: 200 });
   });
 });
 

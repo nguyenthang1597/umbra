@@ -6,13 +6,11 @@ This document tracks concrete technical debt observed directly in the current co
 
 ## P1 — Security & Correctness Hardening
 
-### 1. Outbound Webhook SSRF: Redirect & TOCTOU DNS Rebinding
-- **Location**: `libs/ci/src/notifications.ts` (`validateWebhookUrl`, `dispatchPendingNotifications`)
-- **Current behavior**: Validates URL syntax and resolves DNS via `dns.lookup(..., { all: true })` immediately before calling `fetch(url)`.
-- **Debt**:
-  1. `fetch` follows HTTP `301/302/307/308` redirects by default; an attacker-controlled public URL could redirect to `http://169.254.169.254/...` or `http://127.0.0.1:...` after passing initial validation.
-  2. Standard `fetch` re-resolves DNS internally, leaving a narrow TOCTOU DNS-rebinding window between `lookup()` and TCP connect.
-- **Remediation**: Pass `redirect: "error"` (or manually validate each redirect hop) immediately; long-term, connect via a custom socket/agent that pins the validated IP while preserving TLS SNI.
+### 1. Outbound Webhook SSRF: Socket-Level DNS Pinning (TOCTOU)
+- **Location**: `libs/ci/src/notifications.ts` (`validateWebhookUrl`, `postWebhookSafely`)
+- **Current behavior**: Validates URL syntax, resolves DNS via `dns.lookup(..., { all: true })`, and blocks all HTTP 3xx redirects (`redirect: "manual"`) immediately before calling `fetch`.
+- **Remaining debt**: Standard `fetch` performs a second DNS lookup internally when opening the TCP socket, leaving a narrow TOCTOU DNS-rebinding window between `lookup()` and connect.
+- **Remediation**: Connect via a custom dialer/agent that pins the already-validated IP address on the socket while preserving TLS SNI.
 
 ### 2. Missing API & Auth Rate Limiting
 - **Location**: `apps/server/src/app.ts`
