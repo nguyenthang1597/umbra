@@ -4,16 +4,18 @@ Multi-tenant distributed CI/CD platform built with Bun, TypeScript, Go, PostgreS
 
 ## Documentation
 
+Browse the full documentation index in [`docs/README.md`](docs/README.md):
+
 | Guide | Contents |
 | :--- | :--- |
 | [**Architecture**](docs/architecture.md) | Component topology, invariants, workspace layout, and DinD job lifecycle |
 | [**Data Model, RBAC & API**](docs/data-model-and-api.md) | PostgreSQL schema, job state machine, RBAC matrix, REST API, and Connect RPCs |
 | [**Pipeline Reference**](docs/pipeline-reference.md) | Complete `.umbra/pipeline.yml` spec (`on:`, `concurrency:`, `cache:`, `services:`, `when:`, artifacts) |
 | [**Security Model**](docs/security.md) | Auth planes, multi-tenancy, untrusted PR isolation, DinD sandboxing, encryption, and SSRF protection |
-| [**Operations & Local Dev**](docs/operations.md) | Setup, ports, env vars, metrics/retention, EC2 fleet hardening, and key rotation |
+| [**Operations & Local Dev**](docs/operations.md) | Setup, ports, env vars, prod Compose, metrics/retention, EC2 fleet hardening, and key rotation |
 | [**Technical Debt & Roadmap**](docs/technical-debt.md) | Prioritized technical debt inventory (P1–P3) and planned v2 capabilities |
 
-Design specification and phase history live in [`SPEC.md`](SPEC.md) and [`Tasks.md`](Tasks.md).
+Historical implementation specs and completed phase checklists are archived in [`docs/archive/`](docs/archive/SPEC.md).
 
 ## Workspace Layout
 
@@ -77,3 +79,11 @@ bun run noti:test-server  # local webhook receiver (:4100) + automatic Smee forw
 | `bun run proto:generate` | Regenerate TypeScript Connect/Protobuf stubs |
 | `bun run proto:generate:go` | Regenerate Go Connect/Protobuf stubs |
 | `cd agent && go test -race ./...` | Run Go runner agent tests with race detector |
+
+## License
+
+Umbra is licensed under the **Business Source License 1.1 (BSL 1.1)** — see [`LICENSE`](LICENSE).
+
+- **Free**: Non-production use (local evaluation, development, testing, and learning).
+- **Paid**: Any production or commercial use (including hosted/managed CI offerings) requires a commercial license — contact `nguyenthang1597@gmail.com`.
+- **Change Date**: Converts to **Apache License 2.0** on `2031-01-01`.
