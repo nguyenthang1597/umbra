@@ -239,7 +239,9 @@ if (config.github) {
   loops.push(
     startLoop(
       async () => {
-        const { errors } = await reportStatuses(database.client, github);
+        const { errors } = await reportStatuses(database.client, github, {
+          detailsBaseUrl: config.webOrigin,
+        });
         logErrors(errors, "Could not report a pipeline status");
       },
       REPORT_INTERVAL_MS,

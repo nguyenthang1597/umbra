@@ -10,7 +10,7 @@ import {
   publishJobWakeup,
   readArchivedLogs,
 } from "@libs/storage";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import Elysia from "elysia";
 import Redis from "ioredis";
 import z from "zod";
@@ -18,7 +18,7 @@ import z from "zod";
 import { ConflictError, NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
 
-const { artifacts, jobAttempts, jobs } = schema;
+const { artifacts, jobAttempts, jobs, runners } = schema;
 
 const jobParams = z.object({ jobId: z.uuid() });
 const artifactParams = z.object({ artifactId: z.uuid() });
@@ -330,6 +330,43 @@ export const jobRoutes = new Elysia({ name: "jobs" })
         pipelineId: result.pipelineId,
         resetJobIds: result.resetJobIds,
       };
+    },
+  )
+  .get(
+    "/jobs/:jobId/attempts",
+    { orgPermission: { pipeline: ["read"] }, params: jobParams },
+    async ({ organizationId, params }) => {
+      await findTenantJob(organizationId, params.jobId);
+      const rows = await db.client
+        .select({
+          attempt: jobAttempts.attempt,
+          exitCode: jobAttempts.exitCode,
+          failureReason: jobAttempts.failureReason,
+          finishedAt: jobAttempts.finishedAt,
+          logUri: jobAttempts.logUri,
+          runnerId: jobAttempts.runnerId,
+          runnerName: runners.name,
+          startedAt: jobAttempts.startedAt,
+        })
+        .from(jobAttempts)
+        .leftJoin(runners, eq(runners.id, jobAttempts.runnerId))
+        .where(
+          and(
+            eq(jobAttempts.jobId, params.jobId),
+            eq(jobAttempts.organizationId, organizationId),
+          ),
+        )
+        .orderBy(desc(jobAttempts.attempt));
+      return rows.map((row) => ({
+        attempt: row.attempt,
+        exitCode: row.exitCode,
+        failureReason: row.failureReason,
+        finishedAt: row.finishedAt,
+        hasArchivedLogs: row.logUri !== null,
+        runnerId: row.runnerId,
+        runnerName: row.runnerName,
+        startedAt: row.startedAt,
+      }));
     },
   )
   .get(

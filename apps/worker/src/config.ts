@@ -7,6 +7,7 @@ const ConfigSchema = z.object({
   DATABASE_URL: z.url(),
   ENV: z.enum(["development", "production", "staging"]).default("development"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://localhost:6379"),
+  WEB_ORIGIN: z.url().optional(),
   WORKER_METRICS_PORT: z.preprocess(
     (value) => (value === undefined || value === "" ? undefined : Number(value)),
     z.number().int().min(1).max(65_535).optional(),
@@ -46,4 +47,5 @@ export const config = {
   registry: registryConfigFromEnv(process.env),
   retention: parseRetentionConfig(process.env),
   storage: storageConfigFromEnv(process.env),
+  webOrigin: env.WEB_ORIGIN,
 };

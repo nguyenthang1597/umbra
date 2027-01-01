@@ -1,5 +1,9 @@
 import { db } from "@deps/db";
-import { getOrganizationLimits, updateOrganizationLimits } from "@libs/ci";
+import {
+  getOrganizationLimits,
+  listOrganizationsWithLimits,
+  updateOrganizationLimits,
+} from "@libs/ci";
 import Elysia from "elysia";
 import z from "zod";
 
@@ -22,6 +26,9 @@ const limitsPatchBody = z
 
 export const adminRoutes = new Elysia({ name: "admin", prefix: "/admin" })
   .use(access)
+  .get("/organizations", { platformAdmin: true }, () =>
+    listOrganizationsWithLimits(db.client),
+  )
   .get(
     "/organizations/:organizationId/limits",
     { params: orgParams, platformAdmin: true },

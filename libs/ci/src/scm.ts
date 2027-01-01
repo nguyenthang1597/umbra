@@ -12,6 +12,7 @@ export interface Repository {
 
 export interface CheckRun {
   commitSha: string;
+  detailsUrl?: string;
   externalId: string;
   status: PipelineStatus;
   summary: string;

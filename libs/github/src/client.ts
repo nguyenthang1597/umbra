@@ -40,8 +40,15 @@ const CHECK_STATES = {
   SUCCEEDED: { conclusion: "success", status: "completed" },
 } as const;
 
-const checkBody = ({ commitSha, externalId, status, summary }: CheckRun) => ({
+const checkBody = ({
+  commitSha,
+  detailsUrl,
+  externalId,
+  status,
+  summary,
+}: CheckRun) => ({
   ...CHECK_STATES[status],
+  ...(detailsUrl ? { details_url: detailsUrl } : {}),
   external_id: externalId,
   head_sha: commitSha,
   name: "umbra",

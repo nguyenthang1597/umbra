@@ -42,7 +42,12 @@ const claimUnreported = async (db: Database) => {
 
 type Pipeline = typeof pipelines.$inferSelect;
 
-const send = async (db: Database, scm: Scm, pipeline: Pipeline) => {
+const send = async (
+  db: Database,
+  scm: Scm,
+  pipeline: Pipeline,
+  detailsBaseUrl?: string,
+) => {
   const [target] = await db
     .select({
       installationId: scmInstallations.installationId,
@@ -72,6 +77,9 @@ const send = async (db: Database, scm: Scm, pipeline: Pipeline) => {
   };
   const run: CheckRun = {
     commitSha: pipeline.commitSha,
+    detailsUrl: detailsBaseUrl
+      ? `${detailsBaseUrl.replace(/\/+$/, "")}/pipelines/${pipeline.id}`
+      : undefined,
     externalId: pipeline.id,
     status: pipeline.status,
     summary: pipeline.error ?? `Pipeline ${pipeline.status.toLowerCase()}`,
@@ -87,7 +95,11 @@ const send = async (db: Database, scm: Scm, pipeline: Pipeline) => {
  * Sends every pipeline status the SCM has not seen. Failures back off and are
  * retried by a later call. Safe to run from several processes.
  */
-export const reportStatuses = async (db: Database, scm: Scm) => {
+export const reportStatuses = async (
+  db: Database,
+  scm: Scm,
+  options?: { detailsBaseUrl?: string },
+) => {
   let sent = 0;
   const errors: unknown[] = [];
 
@@ -98,7 +110,12 @@ export const reportStatuses = async (db: Database, scm: Scm) => {
     }
     const where = eq(pipelines.id, pipeline.id);
     try {
-      const checkRunId = await send(db, scm, pipeline);
+      const checkRunId = await send(
+        db,
+        scm,
+        pipeline,
+        options?.detailsBaseUrl,
+      );
       // The status that was sent: a newer one is picked up next time.
       await db
         .update(pipelines)

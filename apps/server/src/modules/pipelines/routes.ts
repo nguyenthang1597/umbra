@@ -4,7 +4,7 @@ import { redis } from "@deps/redis";
 import { cancelPipeline, rerunPipeline, triggerManually } from "@libs/ci";
 import { schema } from "@libs/database";
 import { publishJobWakeup } from "@libs/storage";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, lt, or } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
 
@@ -20,6 +20,15 @@ const { jobDependencies, jobs, pipelines } = schema;
 
 const projectParams = z.object({ projectId: z.uuid() });
 const pipelineParams = z.object({ pipelineId: z.uuid() });
+const listPipelinesQuery = z.object({
+  before: z.iso.datetime().optional(),
+  branch: z.string().min(1).max(255).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  status: z
+    .enum(["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "CANCELED"])
+    .optional(),
+  triggerType: z.enum(["manual", "push", "pull_request"]).optional(),
+});
 
 const columns = {
   commitSha: pipelines.commitSha,
@@ -53,15 +62,39 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
   .use(access)
   .get(
     "/projects/:projectId/pipelines",
-    { orgPermission: { pipeline: ["read"] }, params: projectParams },
-    async ({ organizationId, params }) => {
+    {
+      orgPermission: { pipeline: ["read"] },
+      params: projectParams,
+      query: listPipelinesQuery,
+    },
+    async ({ organizationId, params, query }) => {
       await findProject(organizationId, params.projectId);
+      const conditions = [eq(pipelines.projectId, params.projectId)];
+      if (query.status) {
+        conditions.push(eq(pipelines.status, query.status));
+      }
+      if (query.triggerType) {
+        conditions.push(eq(pipelines.triggerType, query.triggerType));
+      }
+      if (query.branch) {
+        const trimmed = query.branch.trim();
+        conditions.push(
+          or(
+            eq(pipelines.ref, trimmed),
+            eq(pipelines.ref, `refs/heads/${trimmed}`),
+            eq(pipelines.ref, `refs/tags/${trimmed}`),
+          )!,
+        );
+      }
+      if (query.before) {
+        conditions.push(lt(pipelines.createdAt, new Date(query.before)));
+      }
       return db.client
         .select(columns)
         .from(pipelines)
-        .where(eq(pipelines.projectId, params.projectId))
+        .where(and(...conditions))
         .orderBy(desc(pipelines.createdAt))
-        .limit(50);
+        .limit(query.limit);
     },
   )
   .post(
