@@ -1,83 +1,79 @@
 # Umbra
 
-Multi-tenant distributed CI platform, built as a Bun workspaces monorepo. The
-design and phased plan are in [`SPEC.md`](SPEC.md), and progress is tracked in
-[`Tasks.md`](Tasks.md).
+Multi-tenant distributed CI/CD platform built with Bun, TypeScript, Go, PostgreSQL 18, Redis 8, and SeaweedFS/S3.
 
-## Layout
+## Documentation
+
+| Guide | Contents |
+| :--- | :--- |
+| [**Architecture**](docs/architecture.md) | Component topology, invariants, workspace layout, and DinD job lifecycle |
+| [**Data Model, RBAC & API**](docs/data-model-and-api.md) | PostgreSQL schema, job state machine, RBAC matrix, REST API, and Connect RPCs |
+| [**Pipeline Reference**](docs/pipeline-reference.md) | Complete `.umbra/pipeline.yml` spec (`on:`, `concurrency:`, `cache:`, `services:`, `when:`, artifacts) |
+| [**Security Model**](docs/security.md) | Auth planes, multi-tenancy, untrusted PR isolation, DinD sandboxing, encryption, and SSRF protection |
+| [**Operations & Local Dev**](docs/operations.md) | Setup, ports, env vars, metrics/retention, EC2 fleet hardening, and key rotation |
+| [**Technical Debt & Roadmap**](docs/technical-debt.md) | Prioritized technical debt inventory (P1–P3) and planned v2 capabilities |
+
+Design specification and phase history live in [`SPEC.md`](SPEC.md) and [`Tasks.md`](Tasks.md).
+
+## Workspace Layout
 
 ```
 apps/
-  server/     Elysia HTTP API                    (@umbra/server)
-  worker/     Email jobs, sweeper, status reports (@umbra/worker)
-  web/        Dashboard, still the starter template
+  server/          Elysia HTTP API, SSE live logs, webhooks, OpenAPI (@umbra/server)
+  runner-gateway/  Connect RPC server for outbound runners           (@umbra/runner-gateway)
+  worker/          Sweeper, log archiver, GitHub checks, notifs      (@umbra/worker)
+  ec2-scaler/      AWS EC2 Spot/On-Demand ephemeral fleet autoscaler (@umbra/ec2-scaler)
+  web/             TanStack Start + React 19 dashboard               (web)
+agent/             Standalone Go runner binary (`ci-agent`) with DinD sandbox
 libs/
-  auth/       Organization RBAC statements and roles             (@libs/auth)
-  ci/         Pipeline parsing, claims, leases, secret encryption (@libs/ci)
-  database/   Drizzle client, column helpers, migrations config  (@libs/database)
-  events/     Job contracts shared by server and worker          (@libs/events)
-  github/     GitHub App client and webhook verification         (@libs/github)
-  logger/     Pino logger with PII redaction                     (@libs/logger)
-  queue/      BullMQ queue and worker wrappers                   (@libs/queue)
-infra/        Local development services
+  auth/            Organization RBAC statements and roles            (@libs/auth)
+  ci/              YAML parser, DAG, claims, leases, caches, audit, notifications (@libs/ci)
+  database/        Drizzle schema, migrations, Bun SQL client        (@libs/database)
+  events/          Shared BullMQ job contracts                       (@libs/events)
+  github/          GitHub App client and signed webhook parser       (@libs/github)
+  logger/          Pino structured logger with PII redaction         (@libs/logger)
+  metrics/         Prometheus metrics registry                       (@libs/metrics)
+  proto/           Protobuf/Connect contract (`runner.proto`)        (@libs/proto)
+  queue/           BullMQ queue/worker wrappers                      (@libs/queue)
+  storage/         S3/SeaweedFS client, Redis log streams, BuildKit tokens (@libs/storage)
+infra/             Local Docker Compose stack & EC2 host hardening scripts
+scripts/           Local GitHub App setup, Smee forwarders, notification test server
+docs/              Architecture, API, pipeline reference, security, ops, technical debt
 ```
 
-## Getting Started
+## Quick Start
 
 ```bash
 bun install
 docker compose -f infra/docker/compose.dev.yaml up -d
+cp .env.example .env
+# Generate ENCRYPTION_KEYS=1:<base64> via: openssl rand -base64 32
+bun run db:migrate
+bun run dev
 ```
 
-Copy `.env.example` to `.env` in the repository root and fill it in.
-`DATABASE_URL`, `SECRETS`, and `ENCRYPTION_KEYS` are required by the server, and
-`DATABASE_URL` by the worker.
+- Dashboard: `http://localhost:5173`
+- API & OpenAPI: `http://localhost:3000` (`/v1/openapi`)
+- Runner Gateway (Connect RPC): `http://localhost:3001`
 
-### GitHub App
-
-Projects and pipelines need a [GitHub App](https://docs.github.com/en/apps/creating-github-apps).
-Configure it with:
-
-- **Repository permissions:** Contents read, Checks write, Pull requests read
-- **Organization permissions:** Members read (to confirm who may link it)
-- **Events:** Push, Pull request
-- **Webhook URL:** `<public server URL>/webhooks/github`, content type JSON
-- **Callback URL:** `<BETTER_AUTH_URL>/v1/github/callback`
-- **Request user authorization (OAuth) during installation:** enabled
-
-Then set the six `GITHUB_*` variables. `GITHUB_API_URL` and `GITHUB_URL` can
-point at GitHub Enterprise Server.
-
-For local testing, you can automate registration and webhook forwarding via
-GitHub's App Manifest flow and `smee.io`:
+### Local GitHub App & Notification Testing
 
 ```bash
-bun run github:setup      # allocates a smee.io channel, registers the app, writes .env
-bun run github:webhooks   # forwards GitHub webhooks from smee.io to localhost:3000
+bun run github:setup      # register a local GitHub App + Smee channel and write .env
+bun run github:webhooks   # forward GitHub webhooks from Smee -> localhost:3000
+bun run noti:test-server  # local webhook receiver (:4100) + automatic Smee forwarder
 ```
 
-## Development
+## Common Commands
 
-| Command               | Description                         |
-| --------------------- | ----------------------------------- |
-| `bun run dev`         | Run every app in watch mode         |
-| `bun run test`        | Run the tests                       |
-| `bun run typecheck`   | Type-check every workspace          |
-| `bun run lint`        | Lint the whole repository           |
-| `bun run db:generate` | Generate migrations from the schema |
-| `bun run db:migrate`  | Apply migrations                    |
-
-The server listens on http://localhost:3000 by default.
-
-Database tests are skipped unless `TEST_DATABASE_URL` points to a PostgreSQL 18
-database. They apply migrations to it and sweep every job in it, so use a
-disposable one. The API tests also need a disposable `TEST_REDIS_URL`.
-
-The `dev` and `db:*` scripts load the root `.env`. The `start` script in each app
-does not, so provide environment variables from the host there.
-
-## Adding dependencies
-
-Add them to the package that imports them, for example
-`bun add <package> --cwd apps/server`. Versions used by several packages live in
-the `catalog` in the root `package.json`.
+| Command | Description |
+| :--- | :--- |
+| `bun run dev` | Run all control-plane apps and web dashboard in watch mode |
+| `bun run typecheck` | Type-check all 15 workspace packages |
+| `bun run lint` | Run `oxlint` across the repository (`--deny-warnings` enforced) |
+| `bun run test` | Run JS/TS tests (DB tests require `TEST_DATABASE_URL` + `TEST_REDIS_URL`) |
+| `bun run db:generate` | Generate Drizzle SQL migrations from `libs/database/src/schema/` |
+| `bun run db:migrate` | Apply pending migrations to `DATABASE_URL` |
+| `bun run proto:generate` | Regenerate TypeScript Connect/Protobuf stubs |
+| `bun run proto:generate:go` | Regenerate Go Connect/Protobuf stubs |
+| `cd agent && go test -race ./...` | Run Go runner agent tests with race detector |
