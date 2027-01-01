@@ -4,29 +4,41 @@ import {
   jobs,
   pipelines,
   webhookDeliveries,
+  workspaceCaches,
 } from "@libs/database/schema";
-import { and, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import z from "zod";
 
 import type { Database } from "./transitions";
+
+import { pruneExpiredAuditLogs } from "./audit";
+import { pruneExpiredNotificationDeliveries } from "./notifications";
 
 const SECONDS_PER_DAY = 86_400;
 
 const RetentionEnvSchema = z.object({
   RETENTION_ARTIFACTS_DAYS: z.coerce.number().int().min(1).default(14),
+  RETENTION_AUDIT_LOGS_DAYS: z.coerce.number().int().min(1).default(90),
   RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
   RETENTION_CACHES_DAYS: z.coerce.number().int().min(1).default(7),
   RETENTION_INTERVAL_SECONDS: z.coerce.number().int().min(10).default(3600),
   RETENTION_LOGS_DAYS: z.coerce.number().int().min(1).default(30),
+  RETENTION_NOTIFICATION_DELIVERIES_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(30),
   RETENTION_WEBHOOK_DELIVERIES_DAYS: z.coerce.number().int().min(1).default(7),
 });
 
 export interface RetentionConfig {
   artifactsDays: number;
+  auditLogsDays: number;
   batchSize: number;
   cachesDays: number;
   intervalSeconds: number;
   logsDays: number;
+  notificationDeliveriesDays: number;
   webhookDeliveriesDays: number;
 }
 
@@ -37,10 +49,12 @@ export const parseRetentionConfig = (
   const parsed = RetentionEnvSchema.parse(env);
   return {
     artifactsDays: parsed.RETENTION_ARTIFACTS_DAYS,
+    auditLogsDays: parsed.RETENTION_AUDIT_LOGS_DAYS,
     batchSize: parsed.RETENTION_BATCH_SIZE,
     cachesDays: parsed.RETENTION_CACHES_DAYS,
     intervalSeconds: parsed.RETENTION_INTERVAL_SECONDS,
     logsDays: parsed.RETENTION_LOGS_DAYS,
+    notificationDeliveriesDays: parsed.RETENTION_NOTIFICATION_DELIVERIES_DAYS,
     webhookDeliveriesDays: parsed.RETENTION_WEBHOOK_DELIVERIES_DAYS,
   };
 };
@@ -58,9 +72,11 @@ export interface CachePruner {
 
 export interface RetentionSummary {
   artifacts: number;
+  auditLogs: number;
   caches: number;
   errors: unknown[];
   logs: number;
+  notificationDeliveries: number;
   webhookDeliveries: number;
 }
 
@@ -188,6 +204,51 @@ export const pruneExpiredLogs = async (
   return { deleted, errors };
 };
 
+/**
+ * Deletes expired workspace caches (untouched for `olderThanDays`) and stale
+ * uncommitted uploads older than 1 hour from object storage and PostgreSQL.
+ */
+export const pruneExpiredWorkspaceCaches = async (
+  db: Database,
+  store: RetentionObjectStore,
+  olderThanDays: number,
+  batchSize = 100,
+): Promise<{ deleted: number; errors: unknown[] }> => {
+  const seconds = olderThanDays * SECONDS_PER_DAY;
+  const expired = await db
+    .select({
+      id: workspaceCaches.id,
+      objectKey: workspaceCaches.objectKey,
+    })
+    .from(workspaceCaches)
+    .where(
+      or(
+        lt(
+          workspaceCaches.lastAccessedAt,
+          sql`now() - make_interval(secs => ${seconds})`,
+        ),
+        and(
+          isNull(workspaceCaches.committedAt),
+          lt(workspaceCaches.createdAt, sql`now() - interval '1 hour'`),
+        ),
+      ),
+    )
+    .limit(batchSize);
+
+  let deleted = 0;
+  const errors: unknown[] = [];
+  for (const row of expired) {
+    try {
+      await store.deleteObject(row.objectKey);
+      await db.delete(workspaceCaches).where(eq(workspaceCaches.id, row.id));
+      deleted += 1;
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return { deleted, errors };
+};
+
 /** Runs one retention pass across webhook deliveries, logs, artifacts, and caches. */
 export const runRetentionPass = async (deps: {
   cachePruner?: CachePruner;
@@ -210,8 +271,31 @@ export const runRetentionPass = async (deps: {
     errors.push(error);
   }
 
+  let auditLogCount = 0;
+  try {
+    auditLogCount = await pruneExpiredAuditLogs(
+      db,
+      config.auditLogsDays,
+      config.batchSize,
+    );
+  } catch (error) {
+    errors.push(error);
+  }
+
+  let notificationDeliveryCount = 0;
+  try {
+    notificationDeliveryCount = await pruneExpiredNotificationDeliveries(
+      db,
+      config.notificationDeliveriesDays,
+      config.batchSize,
+    );
+  } catch (error) {
+    errors.push(error);
+  }
+
   let logCount = 0;
   let artifactCount = 0;
+  let cacheCount = 0;
   if (store) {
     const logResult = await pruneExpiredLogs(
       db,
@@ -230,16 +314,24 @@ export const runRetentionPass = async (deps: {
     );
     artifactCount = artifactResult.deleted;
     errors.push(...artifactResult.errors);
+
+    const wsCacheResult = await pruneExpiredWorkspaceCaches(
+      db,
+      store,
+      config.cachesDays,
+      config.batchSize,
+    );
+    cacheCount += wsCacheResult.deleted;
+    errors.push(...wsCacheResult.errors);
   }
 
-  let cacheCount = 0;
   if (cachePruner) {
     const cutoff = new Date(
       now().getTime() - config.cachesDays * SECONDS_PER_DAY * 1000,
     );
     try {
       const cacheResult = await cachePruner.pruneCachesOlderThan(cutoff);
-      cacheCount = cacheResult.deleted;
+      cacheCount += cacheResult.deleted;
       errors.push(...cacheResult.errors);
     } catch (error) {
       errors.push(error);
@@ -248,9 +340,11 @@ export const runRetentionPass = async (deps: {
 
   return {
     artifacts: artifactCount,
+    auditLogs: auditLogCount,
     caches: cacheCount,
     errors,
     logs: logCount,
+    notificationDeliveries: notificationDeliveryCount,
     webhookDeliveries: webhookCount,
   };
 };

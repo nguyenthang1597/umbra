@@ -162,6 +162,31 @@ export const createGitHub = (config: GitHubConfig) => {
       return repositoryToken(repository, { contents: "read" });
     },
 
+    async listPullRequestFiles(repository, pullRequestNumber) {
+      const token = await repositoryToken(repository, { pull_requests: "read" });
+      const files: string[] = [];
+      for (let page = 1; page <= 3; page += 1) {
+        const response = await request(
+          `/repos/${safePath(repository.fullName)}/pulls/${pullRequestNumber}/files?per_page=100&page=${page}`,
+          { missing: [404], token },
+        );
+        if (!response) {
+          return null;
+        }
+        const batch = z
+          .array(z.object({ filename: z.string() }))
+          .parse(await response.json());
+        for (const item of batch) {
+          files.push(item.filename);
+        }
+        if (batch.length < 100) {
+          return files;
+        }
+      }
+      // Over 300 changed files: return null so path filters fail open.
+      return null;
+    },
+
     async readPipelineFile(repository, commitSha) {
       const token = await repositoryToken(repository, { contents: "read" });
       const response = await request(

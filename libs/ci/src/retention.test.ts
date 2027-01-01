@@ -19,10 +19,12 @@ describe("parseRetentionConfig", () => {
     const defaults = parseRetentionConfig({});
     expect(defaults).toEqual({
       artifactsDays: 14,
+      auditLogsDays: 90,
       batchSize: 100,
       cachesDays: 7,
       intervalSeconds: 3600,
       logsDays: 30,
+      notificationDeliveriesDays: 30,
       webhookDeliveriesDays: 7,
     });
 

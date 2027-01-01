@@ -65,6 +65,41 @@ describe("toRepositoryEvent", () => {
     expect(toRepositoryEvent("push", payload)).toBeNull();
   });
 
+  test("extracts deduplicated changedFiles from push commits", () => {
+    expect(
+      toRepositoryEvent("push", {
+        ...push,
+        commits: [
+          { added: ["apps/a.ts"], modified: ["README.md"], removed: [] },
+          { added: [], modified: ["apps/a.ts"], removed: ["docs/old.md"] },
+        ],
+        ref: "refs/heads/main",
+      }),
+    ).toMatchObject({
+      changedFiles: ["apps/a.ts", "README.md", "docs/old.md"],
+      ref: "refs/heads/main",
+      trust: "trusted",
+    });
+  });
+
+  test("extracts baseBranch from pull_request payload", () => {
+    expect(
+      toRepositoryEvent("pull_request", {
+        ...base,
+        action: "synchronize",
+        pull_request: {
+          base: { ref: "main" },
+          head: { repo: { id: 9 }, sha },
+          number: 7,
+        },
+      }),
+    ).toMatchObject({
+      baseBranch: "main",
+      pullRequestNumber: 7,
+      trust: "untrusted",
+    });
+  });
+
   test.each([
     ["a fork", { id: 9 }],
     ["a deleted fork", null],

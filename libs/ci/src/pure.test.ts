@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { buildWorkspaceCacheScopes } from "./caches";
 import { findTransitiveDependents, planAdvance, type JobStatus } from "./dag";
-import { parsePipelineFile } from "./pipeline-file";
+import {
+  hasPathFilters,
+  matchesGlob,
+  parsePipelineFile,
+  resolveConcurrencyGroup,
+  shouldTriggerPipeline,
+} from "./pipeline-file";
 import { deriveRunnerLabels, validateArtifactName } from "./runners";
 import { decryptSecret, encryptSecret, type Keyring } from "./secrets";
 
@@ -108,6 +115,311 @@ jobs:
         }),
       ),
     ).toContain("workspace");
+  });
+
+  test("parses on triggers, concurrency, step when conditions, and job services", () => {
+    const result = parsePipelineFile(`
+version: 1
+on:
+  push:
+    branches: ["main", "release/*"]
+    paths_ignore: ["docs/**", "*.md"]
+  pull_request:
+    branches: ["main"]
+concurrency:
+  group: "ci-\${{ branch }}"
+  cancel_in_progress: true
+jobs:
+  integration:
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: [5432, 5432]
+      redis:
+        image: redis:8-alpine
+        command: ["redis-server", "--save", ""]
+        ports: [6379]
+    steps:
+      - name: test
+        image: oven/bun:1.3
+        run: bun test
+      - name: cleanup
+        image: alpine:3.21
+        when: on_failure
+        run: echo failed
+`);
+
+    expect(result).toMatchObject({
+      concurrency: { cancelInProgress: true, group: `ci-\${{ branch }}` },
+      jobs: [
+        {
+          name: "integration",
+          spec: {
+            services: [
+              {
+                env: { POSTGRES_PASSWORD: "test" },
+                image: "postgres:18-alpine",
+                name: "postgres",
+                ports: [5432],
+              },
+              {
+                command: ["redis-server", "--save", ""],
+                image: "redis:8-alpine",
+                name: "redis",
+                ports: [6379],
+              },
+            ],
+            steps: [
+              { name: "test" },
+              { name: "cleanup", when: "on_failure" },
+            ],
+          },
+        },
+      ],
+      ok: true,
+      on: {
+        pull_request: { branches: ["main"] },
+        push: {
+          branches: ["main", "release/*"],
+          paths_ignore: ["docs/**", "*.md"],
+        },
+      },
+    });
+
+    expect(
+      errorOf(
+        pipeline({
+          a: {
+            services: {
+              dind: { image: "docker:dind" },
+            },
+            steps,
+          },
+        }),
+      ),
+    ).toContain("reserved DNS");
+
+    expect(
+      errorOf(
+        pipeline({
+          a: {
+            services: {
+              s1: { image: "alpine" },
+              s2: { image: "alpine" },
+              s3: { image: "alpine" },
+              s4: { image: "alpine" },
+              s5: { image: "alpine" },
+              s6: { image: "alpine" },
+            },
+            steps,
+          },
+        }),
+      ),
+    ).toContain("at most 5 services");
+  });
+
+  test("evaluates trigger globs, path filters, and manual bypass", () => {
+    expect(matchesGlob("apps/**/src/*.ts", "apps/web/src/app.ts")).toBe(true);
+    expect(matchesGlob("apps/*/src/*.ts", "apps/web/deep/src/app.ts")).toBe(false);
+    expect(matchesGlob("release/*", "release/v1.2")).toBe(true);
+
+    const on = {
+      pull_request: {
+        branches: ["main"],
+        paths: ["apps/**"],
+      },
+      push: {
+        branches: ["main", "release/*"],
+        branches_ignore: ["release/wip-*"],
+        paths_ignore: ["docs/**", "*.md"],
+      },
+    };
+    expect(hasPathFilters(on, "push")).toBe(true);
+    expect(hasPathFilters(on, "pull_request")).toBe(true);
+    expect(hasPathFilters({ push: { branches: ["main"] } }, "push")).toBe(false);
+
+    // Manual always runs regardless of `on:` filters
+    expect(
+      shouldTriggerPipeline(on, {
+        ref: "refs/heads/feature/x",
+        triggerType: "manual",
+      }),
+    ).toBe(true);
+
+    // Push branch match + docs-only skipped vs mixed files runs
+    expect(
+      shouldTriggerPipeline(on, {
+        changedFiles: ["docs/guide.md", "README.md"],
+        ref: "refs/heads/main",
+        triggerType: "push",
+      }),
+    ).toBe(false);
+    expect(
+      shouldTriggerPipeline(on, {
+        changedFiles: ["docs/guide.md", "apps/server/src/index.ts"],
+        ref: "refs/heads/main",
+        triggerType: "push",
+      }),
+    ).toBe(true);
+    expect(
+      shouldTriggerPipeline(on, {
+        changedFiles: ["apps/server/src/index.ts"],
+        ref: "refs/heads/release/wip-1",
+        triggerType: "push",
+      }),
+    ).toBe(false);
+    // Tag push ignored when only branches filter is configured
+    expect(
+      shouldTriggerPipeline(on, {
+        ref: "refs/tags/v1.0.0",
+        triggerType: "push",
+      }),
+    ).toBe(false);
+
+    // PR base branch + path filter
+    expect(
+      shouldTriggerPipeline(on, {
+        baseBranch: "main",
+        changedFiles: ["apps/web/src/App.tsx"],
+        ref: "refs/pull/42/head",
+        triggerType: "pull_request",
+      }),
+    ).toBe(true);
+    expect(
+      shouldTriggerPipeline(on, {
+        baseBranch: "develop",
+        changedFiles: ["apps/web/src/App.tsx"],
+        ref: "refs/pull/42/head",
+        triggerType: "pull_request",
+      }),
+    ).toBe(false);
+  });
+
+  test("resolves concurrency groups and isolates untrusted PRs", () => {
+    expect(
+      resolveConcurrencyGroup(
+        { cancelInProgress: true, group: `ci-\${{ branch }}` },
+        {
+          ref: "refs/heads/main",
+          triggerType: "push",
+          trust: "trusted",
+        },
+      ),
+    ).toBe("ci-main");
+
+    // Untrusted PR cannot collide with trusted "ci-main" even if it hardcodes group: "ci-main"
+    expect(
+      resolveConcurrencyGroup(
+        { cancelInProgress: true, group: "ci-main" },
+        {
+          pullRequestNumber: 42,
+          ref: "refs/pull/42/head",
+          triggerType: "pull_request",
+          trust: "untrusted",
+        },
+      ),
+    ).toBe("untrusted:pr-42:ci-main");
+
+    // Default group without explicit template
+    expect(
+      resolveConcurrencyGroup(
+        { cancelInProgress: true },
+        {
+          ref: "refs/heads/feature/x",
+          triggerType: "push",
+          trust: "trusted",
+        },
+      ),
+    ).toBe("ref-refs/heads/feature/x");
+  });
+
+  test("parses job caches and download_artifacts while enforcing needs references", () => {
+    const parsed = parsePipelineFile(`
+version: 1
+jobs:
+  build:
+    cache:
+      - key: bun-\${{ hashFiles('bun.lock') }}
+        restore_keys: ["bun-"]
+        paths: ["node_modules", ".bun"]
+    steps: [{ name: s, image: oven/bun:1, run: bun install }]
+    artifacts: { paths: ["dist/**"] }
+  deploy:
+    needs: [build]
+    download_artifacts: [build]
+    steps: [{ name: d, image: alpine, run: ls dist }]
+`);
+    expect(parsed).toMatchObject({
+      jobs: [
+        {
+          name: "build",
+          spec: {
+            caches: [
+              {
+                key: `bun-\${{ hashFiles('bun.lock') }}`,
+                paths: ["node_modules", ".bun"],
+                restoreKeys: ["bun-"],
+              },
+            ],
+          },
+        },
+        {
+          name: "deploy",
+          spec: {
+            downloadArtifacts: ["build"],
+          },
+        },
+      ],
+      ok: true,
+    });
+
+    expect(
+      errorOf(
+        pipeline({
+          a: { steps },
+          b: { download_artifacts: ["a"], steps },
+        }),
+      ),
+    ).toContain("not in needs");
+
+    expect(
+      errorOf(
+        pipeline({
+          a: {
+            cache: [{ key: "k", paths: ["../outside"] }],
+            steps,
+          },
+        }),
+      ),
+    ).toContain("workspace");
+  });
+
+  test("isolates untrusted PR workspace cache scopes from default branch writes", () => {
+    expect(
+      buildWorkspaceCacheScopes({
+        defaultBranch: "main",
+        pullRequestNumber: null,
+        ref: "refs/heads/feature/x",
+        trust: "trusted",
+      }),
+    ).toEqual({
+      readScopes: ["branch:refs/heads/feature/x", "branch:refs/heads/main"],
+      writeScope: "branch:refs/heads/feature/x",
+    });
+
+    expect(
+      buildWorkspaceCacheScopes({
+        defaultBranch: "main",
+        pullRequestNumber: 42,
+        ref: "refs/pull/42/head",
+        trust: "untrusted",
+      }),
+    ).toEqual({
+      readScopes: ["pr:42", "branch:refs/heads/main"],
+      writeScope: "pr:42",
+    });
   });
 
   test.each([

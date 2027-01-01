@@ -19,7 +19,14 @@ const sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const repository = z.object({ full_name: z.string(), id: z.number() });
 const installation = z.object({ id: z.number() });
 
+const PushCommitSchema = z.object({
+  added: z.array(z.string()).default([]),
+  modified: z.array(z.string()).default([]),
+  removed: z.array(z.string()).default([]),
+});
+
 const PushSchema = z.object({
+  commits: z.array(PushCommitSchema).optional(),
   deleted: z.boolean(),
   // For an annotated tag `after` is the tag object; this is the commit.
   head_commit: z.object({ id: sha }).nullable(),
@@ -32,6 +39,7 @@ const PullRequestSchema = z.object({
   action: z.string(),
   installation,
   pull_request: z.object({
+    base: z.object({ ref: z.string().min(1) }).optional(),
     head: z.object({
       // Null once the fork is deleted.
       repo: z.object({ id: z.number() }).nullable(),
@@ -89,8 +97,20 @@ export const toRepositoryEvent = (
     if (!push || push.deleted || !push.head_commit) {
       return null;
     }
+    const changedFiles = push.commits
+      ? [
+          ...new Set(
+            push.commits.flatMap((commit) => [
+              ...commit.added,
+              ...commit.modified,
+              ...commit.removed,
+            ]),
+          ),
+        ]
+      : undefined;
     return {
       ...target(push),
+      ...(changedFiles && changedFiles.length > 0 ? { changedFiles } : {}),
       commitSha: push.head_commit.id,
       ref: push.ref,
       triggerType: "push",
@@ -104,13 +124,14 @@ export const toRepositoryEvent = (
     if (!event || !PULL_REQUEST_ACTIONS.has(event.action)) {
       return null;
     }
-    const { head, number } = event.pull_request;
+    const { base, head, number } = event.pull_request;
     // A branch of the repository itself already ran on push.
     if (head.repo?.id === event.repository.id) {
       return null;
     }
     return {
       ...target(event),
+      ...(base?.ref ? { baseBranch: base.ref } : {}),
       commitSha: head.sha,
       pullRequestNumber: number,
       ref: `refs/pull/${number}/head`,

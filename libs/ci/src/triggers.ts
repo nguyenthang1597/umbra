@@ -7,6 +7,11 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import type { Database } from "./transitions";
 
+import {
+  hasPathFilters,
+  parsePipelineFile,
+  shouldTriggerPipeline,
+} from "./pipeline-file";
 import { createPipeline } from "./pipelines";
 import { fullNameOf, type Repository, type Scm } from "./scm";
 
@@ -95,6 +100,8 @@ export const triggerManually = async (
 };
 
 export interface RepositoryEvent extends Repository {
+  baseBranch?: string;
+  changedFiles?: string[];
   commitSha: string;
   ref: string;
   triggerType: "push" | "pull_request";
@@ -164,6 +171,50 @@ export const handleRepositoryEvent = async (
       queuedOrganizations: [] as string[],
       status: "ignored",
     };
+  }
+
+  const parsed = parsePipelineFile(source);
+  if (parsed.ok && parsed.on) {
+    let { changedFiles } = event;
+    if (
+      event.triggerType === "pull_request" &&
+      changedFiles === undefined &&
+      event.pullRequestNumber &&
+      hasPathFilters(parsed.on, "pull_request") &&
+      scm.listPullRequestFiles
+    ) {
+      changedFiles =
+        (await scm.listPullRequestFiles(event, event.pullRequestNumber)) ??
+        undefined;
+    }
+    if (
+      !shouldTriggerPipeline(parsed.on, {
+        baseBranch: event.baseBranch,
+        changedFiles,
+        ref: event.ref,
+        triggerType: event.triggerType,
+      })
+    ) {
+      return db.transaction(async (tx) => {
+        const recorded = await tx
+          .insert(webhookDeliveries)
+          .values({
+            bodyHash,
+            deliveryId,
+            event: `${event.triggerType}:filtered`,
+          })
+          .onConflictDoNothing()
+          .returning();
+        if (recorded.length === 0) {
+          return duplicate;
+        }
+        return {
+          pipelineIds: [] as string[],
+          queuedOrganizations: [] as string[],
+          status: "filtered",
+        };
+      });
+    }
   }
 
   return db.transaction(async (tx) => {

@@ -4,11 +4,17 @@ import {
   organizationLimits,
   pipelines,
 } from "@libs/database/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { findTransitiveDependents } from "./dag";
-import { parsePipelineFile } from "./pipeline-file";
-import { advancePipeline, lockPipeline, type Database } from "./transitions";
+import { enqueuePipelineNotifications } from "./notifications";
+import { parsePipelineFile, resolveConcurrencyGroup } from "./pipeline-file";
+import {
+  advancePipeline,
+  lockPipeline,
+  type Database,
+  type Transaction,
+} from "./transitions";
 
 const DEFAULT_TIMEOUT_SECONDS = 3600;
 
@@ -28,6 +34,34 @@ export type NewPipeline = Pick<
   source: string;
 };
 
+const cancelPipelineInTx = async (tx: Transaction, pipelineId: string) => {
+  await lockPipeline(tx, pipelineId);
+
+  // This goes first: it waits out a claim in progress, and locks every
+  // unfinished job against new ones.
+  await tx
+    .update(jobs)
+    .set({
+      cancelRequestedAt: sql`coalesce(${jobs.cancelRequestedAt}, now())`,
+    })
+    .where(
+      and(
+        eq(jobs.pipelineId, pipelineId),
+        inArray(jobs.status, ["PENDING", "QUEUED", "RUNNING"]),
+      ),
+    );
+  await tx
+    .update(jobs)
+    .set({ finishedAt: sql`now()`, status: "CANCELED" })
+    .where(
+      and(
+        eq(jobs.pipelineId, pipelineId),
+        inArray(jobs.status, ["PENDING", "QUEUED"]),
+      ),
+    );
+  await advancePipeline(tx, pipelineId);
+};
+
 export const createPipeline = (
   // A transaction works too; this then becomes a savepoint in it.
   db: Pick<Database, "transaction">,
@@ -36,10 +70,19 @@ export const createPipeline = (
   db.transaction(async (tx) => {
     const parsed = parsePipelineFile(source);
     const error = parsed.ok ? undefined : parsed.error;
+    const concurrencyGroup = parsed.ok
+      ? resolveConcurrencyGroup(parsed.concurrency, {
+          pullRequestNumber: values.pullRequestNumber,
+          ref: values.ref,
+          triggerType: values.triggerType,
+          trust: values.trust,
+        })
+      : undefined;
     const [pipeline] = await tx
       .insert(pipelines)
       .values({
         ...values,
+        concurrencyGroup,
         error,
         finishedAt: parsed.ok ? undefined : sql`now()`,
         status: parsed.ok ? "PENDING" : "FAILED",
@@ -47,10 +90,41 @@ export const createPipeline = (
       .returning({ id: pipelines.id });
     const pipelineId = pipeline!.id;
     if (!parsed.ok) {
-      return { error, pipelineId, queued: [] as string[] };
+      await enqueuePipelineNotifications(tx, {
+        pipelineId,
+        status: "FAILED",
+      });
+      return {
+        canceledPipelineIds: [] as string[],
+        error,
+        pipelineId,
+        queued: [] as string[],
+      };
     }
 
     const { organizationId } = values;
+    const canceledPipelineIds: string[] = [];
+    if (parsed.concurrency?.cancelInProgress && concurrencyGroup) {
+      const superseded = await tx
+        .select({ id: pipelines.id })
+        .from(pipelines)
+        .where(
+          and(
+            eq(pipelines.organizationId, organizationId),
+            eq(pipelines.projectId, values.projectId),
+            eq(pipelines.concurrencyGroup, concurrencyGroup),
+            eq(pipelines.trust, values.trust),
+            inArray(pipelines.status, ["PENDING", "RUNNING"]),
+            ne(pipelines.id, pipelineId),
+          ),
+        )
+        .orderBy(asc(pipelines.id));
+      for (const old of superseded) {
+        await cancelPipelineInTx(tx, old.id);
+        canceledPipelineIds.push(old.id);
+      }
+    }
+
     // The claim query needs this row, both to filter and to lock.
     await tx
       .insert(organizationLimits)
@@ -91,7 +165,7 @@ export const createPipeline = (
     }
 
     const { queued } = await advancePipeline(tx, pipelineId);
-    return { error, pipelineId, queued };
+    return { canceledPipelineIds, error, pipelineId, queued };
   });
 
 /** Returns false if the organization has no such pipeline. */
@@ -115,31 +189,7 @@ export const cancelPipeline = (
     if (owned.length === 0) {
       return false;
     }
-    await lockPipeline(tx, pipelineId);
-
-    // This goes first: it waits out a claim in progress, and locks every
-    // Unfinished job against new ones.
-    await tx
-      .update(jobs)
-      .set({
-        cancelRequestedAt: sql`coalesce(${jobs.cancelRequestedAt}, now())`,
-      })
-      .where(
-        and(
-          eq(jobs.pipelineId, pipelineId),
-          inArray(jobs.status, ["PENDING", "QUEUED", "RUNNING"]),
-        ),
-      );
-    await tx
-      .update(jobs)
-      .set({ finishedAt: sql`now()`, status: "CANCELED" })
-      .where(
-        and(
-          eq(jobs.pipelineId, pipelineId),
-          inArray(jobs.status, ["PENDING", "QUEUED"]),
-        ),
-      );
-    await advancePipeline(tx, pipelineId);
+    await cancelPipelineInTx(tx, pipelineId);
     return true;
   });
 

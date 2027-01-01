@@ -34,6 +34,11 @@ export interface Scm {
   ) => Promise<void>;
   /** Short-lived read-only token scoped to one repository for cloning. */
   createCloneToken?: (repository: Repository) => Promise<string>;
+  /** Changed file paths for a pull request, or null if unavailable/truncated. */
+  listPullRequestFiles?: (
+    repository: Repository,
+    pullRequestNumber: number,
+  ) => Promise<string[] | null>;
 }
 
 export const fullNameOf = (repoUrl: string) =>

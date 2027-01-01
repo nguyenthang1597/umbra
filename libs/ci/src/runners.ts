@@ -1,6 +1,7 @@
 import {
   artifacts,
   jobAttempts,
+  jobDependencies,
   jobs,
   organizationLimits,
   pipelines,
@@ -12,6 +13,7 @@ import {
 } from "@libs/database/schema";
 import {
   and,
+  asc,
   desc,
   eq,
   gt,
@@ -608,3 +610,65 @@ export const findAttemptsNeedingArchive = (db: Database, limit = 50) =>
     .innerJoin(pipelines, eq(pipelines.id, jobs.pipelineId))
     .where(and(isNotNull(jobAttempts.finishedAt), isNull(jobAttempts.logUri)))
     .limit(limit);
+
+export interface UpstreamArtifact {
+  jobName: string;
+  name: string;
+  objectKey: string;
+  sizeBytes: number;
+}
+
+/**
+ * Loads artifacts from direct upstream `needs:` jobs' latest attempts so a
+ * downstream job can download them into `/workspace`.
+ */
+export const loadUpstreamArtifacts = (
+  db: Database,
+  input: {
+    downloadArtifacts?: boolean | string[];
+    jobId: string;
+    organizationId: string;
+    pipelineId: string;
+  },
+): Promise<UpstreamArtifact[]> => {
+  if (input.downloadArtifacts === false) {
+    return Promise.resolve([]);
+  }
+  const filterNames = Array.isArray(input.downloadArtifacts)
+    ? input.downloadArtifacts
+    : undefined;
+  if (filterNames && filterNames.length === 0) {
+    return Promise.resolve([]);
+  }
+
+  const conditions = [
+    eq(jobDependencies.organizationId, input.organizationId),
+    eq(jobDependencies.pipelineId, input.pipelineId),
+    eq(jobDependencies.jobId, input.jobId),
+    eq(jobs.organizationId, input.organizationId),
+    eq(jobs.pipelineId, input.pipelineId),
+  ];
+  if (filterNames) {
+    conditions.push(inArray(jobs.name, filterNames));
+  }
+
+  return db
+    .select({
+      jobName: jobs.name,
+      name: artifacts.name,
+      objectKey: artifacts.objectKey,
+      sizeBytes: artifacts.sizeBytes,
+    })
+    .from(jobDependencies)
+    .innerJoin(jobs, eq(jobs.id, jobDependencies.dependsOnJobId))
+    .innerJoin(
+      artifacts,
+      and(
+        eq(artifacts.organizationId, input.organizationId),
+        eq(artifacts.jobId, jobs.id),
+        eq(artifacts.attempt, jobs.attempt),
+      ),
+    )
+    .where(and(...conditions))
+    .orderBy(asc(jobs.name), asc(artifacts.name));
+};

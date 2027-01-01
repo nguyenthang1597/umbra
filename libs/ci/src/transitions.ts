@@ -9,6 +9,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { planAdvance } from "./dag";
+import { enqueuePipelineNotifications } from "./notifications";
 
 export type { Database } from "@libs/database";
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -79,6 +80,11 @@ export const advancePipeline = async (tx: Transaction, pipelineId: string) => {
 
   const active =
     plan.pipelineStatus === "PENDING" || plan.pipelineStatus === "RUNNING";
+  const [previous] = await tx
+    .select({ status: pipelines.status })
+    .from(pipelines)
+    .where(eq(pipelines.id, pipelineId));
+
   await tx
     .update(pipelines)
     .set({
@@ -86,6 +92,13 @@ export const advancePipeline = async (tx: Transaction, pipelineId: string) => {
       status: plan.pipelineStatus,
     })
     .where(eq(pipelines.id, pipelineId));
+
+  if (!active && previous && previous.status !== plan.pipelineStatus) {
+    await enqueuePipelineNotifications(tx, {
+      pipelineId,
+      status: plan.pipelineStatus as "FAILED" | "SUCCEEDED" | "CANCELED",
+    });
+  }
 
   return { queued: plan.queue };
 };
