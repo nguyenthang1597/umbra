@@ -3,9 +3,14 @@ package dind
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	runnerv1 "umbra/agent/internal/proto/runnerv1"
@@ -186,5 +191,185 @@ func TestSanitizeArchiveAndSymlinks(t *testing.T) {
 	}
 	if MatchCachePath(".git/config", []string{"**"}) {
 		t.Fatal("expected .git to never match cache path")
+	}
+}
+
+func TestStreamArtifactToTar(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+
+	payload := bytes.Repeat([]byte("umbra-artifact-chunk-"), 4096)
+	written, err := streamArtifactToTar(tw, "dist/app.bin", bytes.NewReader(payload), int64(len(payload)))
+	if err != nil {
+		t.Fatalf("streamArtifactToTar failed: %v", err)
+	}
+	if written != int64(len(payload)) {
+		t.Fatalf("written = %d, want %d", written, len(payload))
+	}
+
+	// Exceeding remaining byte budget fails with sentinel error.
+	if _, err := streamArtifactToTar(tw, "dist/too-big.bin", strings.NewReader("12345"), 4); !errors.Is(err, errInputArtifactSizeExceeded) {
+		t.Fatalf("expected errInputArtifactSizeExceeded, got %v", err)
+	}
+
+	// Zero-byte regular file succeeds cleanly.
+	if zero, err := streamArtifactToTar(tw, "dist/empty.txt", strings.NewReader(""), 10); err != nil || zero != 0 {
+		t.Fatalf("expected 0-byte stream success, got %d, %v", zero, err)
+	}
+
+	if err := tw.Close(); err != nil {
+		t.Fatalf("close tar: %v", err)
+	}
+
+	got := make(map[string][]byte)
+	tr := tar.NewReader(&buf)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[hdr.Name] = data
+	}
+	if !bytes.Equal(got["dist/app.bin"], payload) {
+		t.Fatalf("streamed artifact payload mismatch (%d vs %d bytes)", len(got["dist/app.bin"]), len(payload))
+	}
+	if _, ok := got["dist/empty.txt"]; !ok || len(got["dist/empty.txt"]) != 0 {
+		t.Fatalf("expected empty.txt in tar, got %q", got["dist/empty.txt"])
+	}
+	if _, ok := got["dist/too-big.bin"]; ok {
+		t.Fatal("oversized artifact must not be written into tar")
+	}
+}
+
+func TestUploadArtifactFromReader(t *testing.T) {
+	var receivedBody []byte
+	var receivedLen int64
+	var receivedType string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		receivedLen = r.ContentLength
+		receivedType = r.Header.Get("Content-Type")
+		receivedBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	payload := bytes.Repeat([]byte("artifact-upload-bytes-"), 2048)
+	err := uploadArtifactFromReader(
+		context.Background(),
+		srv.Client(),
+		srv.URL+"/upload",
+		"dist/bundle.js",
+		"application/javascript",
+		bytes.NewReader(payload),
+		int64(len(payload)),
+	)
+	if err != nil {
+		t.Fatalf("uploadArtifactFromReader failed: %v", err)
+	}
+	if receivedLen != int64(len(payload)) || receivedType != "application/javascript" || !bytes.Equal(receivedBody, payload) {
+		t.Fatalf("unexpected upload request: len=%d type=%q bodyLen=%d", receivedLen, receivedType, len(receivedBody))
+	}
+
+	// Zero-byte upload succeeds without reading temp file.
+	if err := uploadArtifactFromReader(context.Background(), srv.Client(), srv.URL+"/empty", "empty.txt", "text/plain", bytes.NewReader(nil), 0); err != nil {
+		t.Fatalf("zero-byte upload failed: %v", err)
+	}
+	if receivedLen != 0 || len(receivedBody) != 0 {
+		t.Fatalf("expected empty upload, got len=%d bodyLen=%d", receivedLen, len(receivedBody))
+	}
+}
+
+func TestCollectJobHashFilesPatternsAndSinglePassHash(t *testing.T) {
+	caches := []*runnerv1.JobCache{
+		{
+			Key:         "bun-${{ os }}-${{ hashFiles('bun.lock', '**/package.json') }}",
+			RestoreKeys: []string{"bun-${{ os }}-${{ hashFiles('bun.lock') }}", "bun-${{ os }}-"},
+		},
+		{
+			Key:         "go-${{ os }}-${{ hashFiles('agent/go.sum') }}",
+			RestoreKeys: []string{"bun-${{ os }}-${{ hashFiles('bun.lock') }}"}, // duplicate pattern set
+		},
+		{
+			Key: "static-key-no-hash",
+		},
+	}
+
+	sets := collectJobHashFilesPatterns(caches)
+	wantSets := [][]string{
+		{"bun.lock", "**/package.json"},
+		{"bun.lock"},
+		{"agent/go.sum"},
+	}
+	if !reflect.DeepEqual(sets, wantSets) {
+		t.Fatalf("collectJobHashFilesPatterns = %v, want %v", sets, wantSets)
+	}
+
+	// Build an in-memory workspace tar containing matching, overlapping, ignored (.git), and unrelated files.
+	var tarBuf bytes.Buffer
+	tw := tar.NewWriter(&tarBuf)
+	files := map[string]string{
+		"./bun.lock":              "lock-v1",
+		"./apps/web/package.json": `{"name":"web"}`,
+		"./agent/go.sum":          "gosum-v1",
+		"./.git/config":           "must-be-ignored",
+		"./README.md":             "unrelated",
+	}
+	for name, content := range files {
+		if err := tw.WriteHeader(&tar.Header{
+			Name:     name,
+			Mode:     0o644,
+			Size:     int64(len(content)),
+			Typeflag: tar.TypeReg,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	setsWithMissing := append(sets, []string{"does-not-exist.lock"})
+	digests, err := HashWorkspaceTar(bytes.NewReader(tarBuf.Bytes()), setsWithMissing)
+	if err != nil {
+		t.Fatalf("HashWorkspaceTar failed: %v", err)
+	}
+
+	bunAndPkg := digests[patternSetKey([]string{"bun.lock", "**/package.json"})]
+	bunOnly := digests[patternSetKey([]string{"bun.lock"})]
+	goSum := digests[patternSetKey([]string{"agent/go.sum"})]
+	missing := digests[patternSetKey([]string{"does-not-exist.lock"})]
+
+	if len(bunAndPkg) != 16 || len(bunOnly) != 16 || len(goSum) != 16 {
+		t.Fatalf("expected 16-char digests, got bunAndPkg=%q bunOnly=%q goSum=%q", bunAndPkg, bunOnly, goSum)
+	}
+	if bunAndPkg == bunOnly || bunOnly == goSum {
+		t.Fatalf("expected distinct digests across distinct pattern sets: %q %q %q", bunAndPkg, bunOnly, goSum)
+	}
+	if missing != "empty" {
+		t.Fatalf("expected 'empty' for unmatched pattern set, got %q", missing)
+	}
+
+	// Verify single-pass digest matches hashing the single pattern set alone.
+	singlePassCheck, err := HashWorkspaceTar(bytes.NewReader(tarBuf.Bytes()), [][]string{{"bun.lock"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if singlePassCheck[patternSetKey([]string{"bun.lock"})] != bunOnly {
+		t.Fatalf("multi-pass vs single-pass digest mismatch: %q vs %q", singlePassCheck[patternSetKey([]string{"bun.lock"})], bunOnly)
 	}
 }

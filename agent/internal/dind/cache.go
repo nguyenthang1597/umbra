@@ -62,6 +62,57 @@ var (
 	metaVarExpr   = regexp.MustCompile(`\$\{\{\s*(os|arch|branch)\s*\}\}`)
 )
 
+func parseHashFilesPatterns(rawArgs string) []string {
+	argMatches := quotedArgExpr.FindAllStringSubmatch(rawArgs, -1)
+	patterns := make([]string, 0, len(argMatches))
+	for _, m := range argMatches {
+		if m[1] != "" {
+			patterns = append(patterns, m[1])
+		} else if m[2] != "" {
+			patterns = append(patterns, m[2])
+		}
+	}
+	return patterns
+}
+
+func patternSetKey(patterns []string) string {
+	return strings.Join(patterns, "\x00")
+}
+
+// collectJobHashFilesPatterns extracts every unique hashFiles(...) pattern set
+// referenced across a job's cache keys and restore_keys so they can all be
+// evaluated in one workspace tar pass.
+func collectJobHashFilesPatterns(caches []*runnerv1.JobCache) [][]string {
+	seen := make(map[string]struct{})
+	var sets [][]string
+
+	scan := func(tmpl string) {
+		for _, sub := range hashFilesExpr.FindAllStringSubmatch(tmpl, -1) {
+			if len(sub) < 2 {
+				continue
+			}
+			patterns := parseHashFilesPatterns(sub[1])
+			if len(patterns) == 0 {
+				continue
+			}
+			key := patternSetKey(patterns)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			sets = append(sets, patterns)
+		}
+	}
+
+	for _, spec := range caches {
+		scan(spec.Key)
+		for _, rk := range spec.RestoreKeys {
+			scan(rk)
+		}
+	}
+	return sets
+}
+
 // ResolveCacheKey evaluates ${{ os }}, ${{ arch }}, ${{ branch }}, and ${{ hashFiles(...) }}.
 func ResolveCacheKey(template string, meta CacheMeta, hashFn func(patterns []string) string) string {
 	branch := strings.TrimPrefix(strings.TrimPrefix(meta.Branch, "refs/heads/"), "refs/tags/")
@@ -82,15 +133,7 @@ func ResolveCacheKey(template string, meta CacheMeta, hashFn func(patterns []str
 		if len(sub) < 2 || hashFn == nil {
 			return "empty"
 		}
-		argMatches := quotedArgExpr.FindAllStringSubmatch(sub[1], -1)
-		patterns := make([]string, 0, len(argMatches))
-		for _, m := range argMatches {
-			if m[1] != "" {
-				patterns = append(patterns, m[1])
-			} else if m[2] != "" {
-				patterns = append(patterns, m[2])
-			}
-		}
+		patterns := parseHashFilesPatterns(sub[1])
 		if len(patterns) == 0 {
 			return "empty"
 		}
@@ -186,58 +229,100 @@ func (e *Engine) createWorkspaceHelper(ctx context.Context, r *jobResources, suf
 	return created.ID, nil
 }
 
-func (e *Engine) hashWorkspaceFiles(ctx context.Context, r *jobResources, patterns []string) string {
-	helperID, err := e.createWorkspaceHelper(ctx, r, fmt.Sprintf("hash-%d", time.Now().UnixNano()%100000), true)
-	if err != nil {
-		return "empty"
+// HashWorkspaceTar computes deterministic 16-char SHA-256 digests for all
+// requested hashFiles(...) pattern sets in a single streaming pass over a
+// workspace tar archive. Each matching file is hashed at most once.
+func HashWorkspaceTar(tarStream io.Reader, patternSets [][]string) (map[string]string, error) {
+	results := make(map[string]string, len(patternSets))
+	if len(patternSets) == 0 {
+		return results, nil
 	}
-	copied, err := e.Docker.CopyFromContainer(ctx, helperID, client.CopyFromContainerOptions{
-		SourcePath: "/workspace/.",
-	})
-	if err != nil {
-		return "empty"
-	}
-	defer copied.Content.Close()
 
-	fileDigests := make(map[string]string)
-	tr := tar.NewReader(copied.Content)
+	perSet := make([]map[string]string, len(patternSets))
+	setKeys := make([]string, len(patternSets))
+	for i, patterns := range patternSets {
+		perSet[i] = make(map[string]string)
+		setKeys[i] = patternSetKey(patterns)
+	}
+
+	tr := tar.NewReader(tarStream)
+	matchedSets := make([]int, 0, len(patternSets))
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return "empty"
+			return nil, fmt.Errorf("read workspace tar for hashFiles: %w", err)
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
 		rel := strings.TrimPrefix(strings.TrimPrefix(path.Clean(hdr.Name), "./"), "workspace/")
-		if !MatchCachePath(rel, patterns) {
+
+		matchedSets = matchedSets[:0]
+		for i, patterns := range patternSets {
+			if MatchCachePath(rel, patterns) {
+				matchedSets = append(matchedSets, i)
+			}
+		}
+		if len(matchedSets) == 0 {
 			continue
 		}
+
 		h := sha256.New()
 		if _, err := io.Copy(h, io.LimitReader(tr, hdr.Size)); err != nil {
-			return "empty"
+			return nil, fmt.Errorf("hash workspace file %q: %w", rel, err)
 		}
-		fileDigests[rel] = hex.EncodeToString(h.Sum(nil))
+		fileDigest := hex.EncodeToString(h.Sum(nil))
+		for _, idx := range matchedSets {
+			perSet[idx][rel] = fileDigest
+		}
 	}
-	if len(fileDigests) == 0 {
-		return "empty"
+
+	for i, fileDigests := range perSet {
+		if len(fileDigests) == 0 {
+			results[setKeys[i]] = "empty"
+			continue
+		}
+		keys := make([]string, 0, len(fileDigests))
+		for k := range fileDigests {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		combined := sha256.New()
+		for _, k := range keys {
+			_, _ = combined.Write([]byte(k))
+			_, _ = combined.Write([]byte{0})
+			_, _ = combined.Write([]byte(fileDigests[k]))
+			_, _ = combined.Write([]byte{'\n'})
+		}
+		results[setKeys[i]] = hex.EncodeToString(combined.Sum(nil))[:16]
 	}
-	keys := make([]string, 0, len(fileDigests))
-	for k := range fileDigests {
-		keys = append(keys, k)
+	return results, nil
+}
+
+func (e *Engine) hashWorkspacePatternSets(ctx context.Context, r *jobResources, patternSets [][]string) map[string]string {
+	if len(patternSets) == 0 {
+		return nil
 	}
-	sort.Strings(keys)
-	combined := sha256.New()
-	for _, k := range keys {
-		_, _ = combined.Write([]byte(k))
-		_, _ = combined.Write([]byte{0})
-		_, _ = combined.Write([]byte(fileDigests[k]))
-		_, _ = combined.Write([]byte{'\n'})
+	helperID, err := e.createWorkspaceHelper(ctx, r, "hash", true)
+	if err != nil {
+		return nil
 	}
-	return hex.EncodeToString(combined.Sum(nil))[:16]
+	copied, err := e.Docker.CopyFromContainer(ctx, helperID, client.CopyFromContainerOptions{
+		SourcePath: "/workspace/.",
+	})
+	if err != nil {
+		return nil
+	}
+	defer copied.Content.Close()
+
+	digests, err := HashWorkspaceTar(copied.Content, patternSets)
+	if err != nil {
+		return nil
+	}
+	return digests
 }
 
 func (e *Engine) restoreCaches(
@@ -251,8 +336,13 @@ func (e *Engine) restoreCaches(
 		Arch:   e.HostArch,
 		Branch: job.Ref,
 	}
+	patternSets := collectJobHashFilesPatterns(job.Caches)
+	digests := e.hashWorkspacePatternSets(ctx, r, patternSets)
 	hashFn := func(patterns []string) string {
-		return e.hashWorkspaceFiles(ctx, r, patterns)
+		if digest, ok := digests[patternSetKey(patterns)]; ok && digest != "" {
+			return digest
+		}
+		return "empty"
 	}
 
 	httpClient := e.HTTPClient

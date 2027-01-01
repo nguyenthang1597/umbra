@@ -2,8 +2,8 @@ package dind
 
 import (
 	"archive/tar"
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -25,6 +25,98 @@ import (
 )
 
 const defaultMaxInputArtifactBytes int64 = 1024 * 1024 * 1024
+
+var errInputArtifactSizeExceeded = errors.New("input artifacts exceed size limit")
+
+// streamArtifactToTar buffers a single downloaded artifact to a temporary file
+// (keeping RAM usage constant even for multi-hundred-MB artifacts), enforces
+// the remaining byte budget, and appends the entry to the destination tar.
+func streamArtifactToTar(tw *tar.Writer, rel string, body io.Reader, remaining int64) (int64, error) {
+	if remaining < 0 {
+		remaining = 0
+	}
+	partFile, err := os.CreateTemp("", "umbra-in-artifact-*")
+	if err != nil {
+		return 0, fmt.Errorf("create temp file for input artifact %q: %w", rel, err)
+	}
+	defer func() {
+		_ = partFile.Close()
+		_ = os.Remove(partFile.Name())
+	}()
+
+	written, err := io.Copy(partFile, io.LimitReader(body, remaining+1))
+	if err != nil {
+		return 0, fmt.Errorf("read input artifact %q: %w", rel, err)
+	}
+	if written > remaining {
+		return 0, errInputArtifactSizeExceeded
+	}
+	if _, err := partFile.Seek(0, io.SeekStart); err != nil {
+		return 0, fmt.Errorf("rewind temp file for input artifact %q: %w", rel, err)
+	}
+	if err := tw.WriteHeader(&tar.Header{
+		Name:     rel,
+		Mode:     0o644,
+		Size:     written,
+		Typeflag: tar.TypeReg,
+	}); err != nil {
+		return 0, fmt.Errorf("write tar header for %q: %w", rel, err)
+	}
+	if written > 0 {
+		if _, err := io.CopyN(tw, partFile, written); err != nil {
+			return 0, fmt.Errorf("write tar body for %q: %w", rel, err)
+		}
+	}
+	return written, nil
+}
+
+// uploadArtifactFromReader streams a single artifact out of a tar reader into
+// a temporary file and uploads it with an exact Content-Length so neither agent
+// memory nor the Docker CopyFromContainer stream is stalled by large files.
+func uploadArtifactFromReader(
+	ctx context.Context,
+	httpClient *http.Client,
+	uploadURL, rel, contentType string,
+	src io.Reader,
+	size int64,
+) error {
+	var body io.Reader = http.NoBody
+	if size > 0 {
+		partFile, err := os.CreateTemp("", "umbra-out-artifact-*")
+		if err != nil {
+			return fmt.Errorf("create temp file for artifact %q: %w", rel, err)
+		}
+		defer func() {
+			_ = partFile.Close()
+			_ = os.Remove(partFile.Name())
+		}()
+
+		if _, err := io.CopyN(partFile, src, size); err != nil {
+			return fmt.Errorf("read artifact %q from archive: %w", rel, err)
+		}
+		if _, err := partFile.Seek(0, io.SeekStart); err != nil {
+			return fmt.Errorf("rewind artifact %q temp file: %w", rel, err)
+		}
+		body = partFile
+	}
+
+	putReq, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, body)
+	if err != nil {
+		return err
+	}
+	putReq.ContentLength = size
+	putReq.Header.Set("Content-Type", contentType)
+
+	putResp, err := httpClient.Do(putReq)
+	if err != nil {
+		return fmt.Errorf("upload artifact %q: %w", rel, err)
+	}
+	_ = putResp.Body.Close()
+	if putResp.StatusCode < 200 || putResp.StatusCode >= 300 {
+		return fmt.Errorf("artifact %q upload failed with HTTP %d", rel, putResp.StatusCode)
+	}
+	return nil
+}
 
 // SafeInputArtifactPath ensures an incoming artifact path stays strictly inside /workspace.
 func SafeInputArtifactPath(raw string) (string, bool) {
@@ -92,31 +184,16 @@ func (e *Engine) downloadInputArtifacts(
 		}
 
 		remaining := maxTotal - totalBytes
-		if remaining < 0 {
-			remaining = 0
-		}
-		data, err := io.ReadAll(io.LimitReader(resp.Body, remaining+1))
+		written, streamErr := streamArtifactToTar(tw, rel, resp.Body, remaining)
 		_ = resp.Body.Close()
-		if err != nil {
-			return fmt.Errorf("read input artifact %q: %w", rel, err)
+		if streamErr != nil {
+			if errors.Is(streamErr, errInputArtifactSizeExceeded) {
+				return fmt.Errorf("input artifacts exceed size limit (%d bytes)", maxTotal)
+			}
+			return streamErr
 		}
-		if int64(len(data)) > remaining {
-			return fmt.Errorf("input artifacts exceed size limit (%d bytes)", maxTotal)
-		}
-		totalBytes += int64(len(data))
-
-		if err := tw.WriteHeader(&tar.Header{
-			Name:     rel,
-			Mode:     0o644,
-			Size:     int64(len(data)),
-			Typeflag: tar.TypeReg,
-		}); err != nil {
-			return fmt.Errorf("write tar header for %q: %w", rel, err)
-		}
-		if _, err := tw.Write(data); err != nil {
-			return fmt.Errorf("write tar body for %q: %w", rel, err)
-		}
-		_, _ = fmt.Fprintf(shipper.Writer(), "Downloaded artifact %s from job %s (%d bytes)\n", rel, art.JobName, len(data))
+		totalBytes += written
+		_, _ = fmt.Fprintf(shipper.Writer(), "Downloaded artifact %s from job %s (%d bytes)\n", rel, art.JobName, written)
 	}
 	if err := tw.Close(); err != nil {
 		return fmt.Errorf("close input artifacts tar: %w", err)
@@ -247,26 +324,10 @@ func (e *Engine) uploadArtifacts(
 			return fmt.Errorf("request artifact upload URL for %q: %w", rel, err)
 		}
 
-		data, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
-		if err != nil {
-			return fmt.Errorf("read artifact %q from archive: %w", rel, err)
-		}
-		putReq, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadResp.Msg.UploadUrl, bytes.NewReader(data))
-		if err != nil {
+		if err := uploadArtifactFromReader(ctx, httpClient, uploadResp.Msg.UploadUrl, rel, contentType, tr, hdr.Size); err != nil {
 			return err
 		}
-		putReq.ContentLength = int64(len(data))
-		putReq.Header.Set("Content-Type", contentType)
-
-		putResp, err := httpClient.Do(putReq)
-		if err != nil {
-			return fmt.Errorf("upload artifact %q: %w", rel, err)
-		}
-		_ = putResp.Body.Close()
-		if putResp.StatusCode < 200 || putResp.StatusCode >= 300 {
-			return fmt.Errorf("artifact %q upload failed with HTTP %d", rel, putResp.StatusCode)
-		}
-		_, _ = fmt.Fprintf(shipper.Writer(), "Uploaded artifact %s (%d bytes)\n", rel, len(data))
+		_, _ = fmt.Fprintf(shipper.Writer(), "Uploaded artifact %s (%d bytes)\n", rel, hdr.Size)
 	}
 	return nil
 }
