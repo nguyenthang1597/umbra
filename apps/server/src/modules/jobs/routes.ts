@@ -1,5 +1,6 @@
 import { config } from "@config";
 import { db } from "@deps/db";
+import { logger } from "@deps/logger";
 import { redis } from "@deps/redis";
 import { objectStore, requireObjectStore } from "@deps/storage";
 import { rerunJob } from "@libs/ci";
@@ -8,7 +9,9 @@ import {
   logStreamKey,
   parseStreamEntry,
   publishJobWakeup,
+  publishReportWakeup,
   readArchivedLogs,
+  type StreamEvent,
 } from "@libs/storage";
 import { and, asc, desc, eq } from "drizzle-orm";
 import Elysia from "elysia";
@@ -18,6 +21,7 @@ import z from "zod";
 import { recordAudit } from "../../libs/audit";
 import { ConflictError, NotFoundError } from "../../libs/errors";
 import { access } from "../../plugins/access";
+import { LogStreamMultiplexer } from "./log-multiplexer";
 
 const { artifacts, jobAttempts, jobs, runners } = schema;
 
@@ -35,7 +39,16 @@ const TERMINAL_JOB_STATUSES = new Set([
   "SKIPPED",
 ]);
 const DOWNLOAD_TTL_SECONDS = 300;
-const XREAD_BLOCK_MS = 2000;
+const IDLE_CHECK_MS = 2000;
+
+const logMultiplexer = new LogStreamMultiplexer({
+  createBlockingClient: () =>
+    new Redis(config.redisUrl, { maxRetriesPerRequest: 1 }),
+  onError: (err) => {
+    logger.warn({ err }, "Redis log multiplexer read failed");
+  },
+  redis,
+});
 
 const encoder = new TextEncoder();
 
@@ -99,44 +112,13 @@ const streamArchivedLogs = async (
   controller.enqueue(formatSse("archive:done", "done", { status }));
 };
 
-const readStreamBatch = async (
-  reader: Redis,
+const readTrailingEntries = async (
   streamKey: string,
   cursor: string,
-  blockMs?: number,
 ): Promise<[string, string[]][]> => {
-  const result =
-    blockMs === undefined
-      ? await reader.xread("COUNT", 100, "STREAMS", streamKey, cursor)
-      : await reader.xread(
-          "COUNT",
-          100,
-          "BLOCK",
-          blockMs,
-          "STREAMS",
-          streamKey,
-          cursor,
-        );
+  const result = await redis.xread("COUNT", 100, "STREAMS", streamKey, cursor);
   const first = result?.[0];
   return first ? (first[1] as [string, string[]][]) : [];
-};
-
-const enqueueLiveEntries = (
-  controller: ReadableStreamDefaultController<Uint8Array>,
-  entries: [string, string[]][],
-  currentCursor: string,
-) => {
-  let cursor = currentCursor;
-  for (const [id, fields] of entries) {
-    cursor = id;
-    const parsed = parseStreamEntry(id, fields);
-    if (parsed.done) {
-      controller.enqueue(formatSse(id, "done", { status: parsed.status }));
-      return { cursor, done: true };
-    }
-    controller.enqueue(formatSse(id, "log", parsed.record));
-  }
-  return { cursor, done: false };
 };
 
 const createLogStreamResponse = (input: {
@@ -160,76 +142,111 @@ const createLogStreamResponse = (input: {
     signal,
   } = input;
   const streamKey = logStreamKey(jobId, attempt);
-  let reader: Redis | undefined;
-  let aborted = false;
-  const isAborted = () => aborted;
+  let unsubscribe: (() => void) | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
+  let checkingIdle = false;
+  let cursor =
+    lastEventId && !lastEventId.startsWith("archive:") ? lastEventId : "0-0";
 
-  const stop = () => {
-    aborted = true;
-    reader?.disconnect();
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
   };
-  signal.addEventListener("abort", stop, { once: true });
 
-  const handleEmptyBatch = async (
+  const cleanup = () => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    clearIdleTimer();
+    signal.removeEventListener("abort", cleanup);
+    unsubscribe?.();
+    unsubscribe = null;
+  };
+  signal.addEventListener("abort", cleanup, { once: true });
+
+  const handleIdleCheck = async (
     controller: ReadableStreamDefaultController<Uint8Array>,
-    redisReader: Redis,
-    currentCursor: string,
   ) => {
-    const [currentJob, currentAttempt] = await Promise.all([
-      findTenantJob(organizationId, jobId),
-      findAttempt(organizationId, jobId, attempt),
-    ]);
-    const ended = Boolean(currentAttempt?.finishedAt);
-    const jobTerminalWithoutAttempt =
-      !currentAttempt && TERMINAL_JOB_STATUSES.has(currentJob.status);
-
-    if (!ended && !jobTerminalWithoutAttempt) {
-      controller.enqueue(encoder.encode(": keepalive\n\n"));
-      return false;
+    if (closed || checkingIdle) {
+      return;
     }
-
-    if (currentCursor === "0-0" && currentAttempt?.logUri && objectStore) {
-      await streamArchivedLogs(
-        controller,
-        currentAttempt.logUri,
-        "",
-        currentJob.status,
-      );
-      return true;
-    }
-
-    let cursor = currentCursor;
-    const trailing = await readStreamBatch(redisReader, streamKey, cursor);
-    for (const [id, fields] of trailing) {
-      cursor = id;
-      const parsed = parseStreamEntry(id, fields);
-      if (!parsed.done) {
-        controller.enqueue(formatSse(id, "log", parsed.record));
+    checkingIdle = true;
+    try {
+      const [currentJob, currentAttempt] = await Promise.all([
+        findTenantJob(organizationId, jobId),
+        findAttempt(organizationId, jobId, attempt),
+      ]);
+      if (closed) {
+        return;
       }
+
+      const ended = Boolean(currentAttempt?.finishedAt);
+      const jobTerminalWithoutAttempt =
+        !currentAttempt && TERMINAL_JOB_STATUSES.has(currentJob.status);
+
+      if (!ended && !jobTerminalWithoutAttempt) {
+        controller.enqueue(encoder.encode(": keepalive\n\n"));
+        scheduleIdleCheck(controller);
+        return;
+      }
+
+      if (cursor === "0-0" && currentAttempt?.logUri && objectStore) {
+        await streamArchivedLogs(
+          controller,
+          currentAttempt.logUri,
+          "",
+          currentJob.status,
+        );
+      } else {
+        const trailing = await readTrailingEntries(streamKey, cursor);
+        if (closed) {
+          return;
+        }
+        for (const [id, fields] of trailing) {
+          cursor = id;
+          const parsed = parseStreamEntry(id, fields);
+          if (!parsed.done) {
+            controller.enqueue(formatSse(id, "log", parsed.record));
+          }
+        }
+        controller.enqueue(
+          formatSse(cursor, "done", { status: currentJob.status }),
+        );
+      }
+
+      if (!closed) {
+        cleanup();
+        controller.close();
+      }
+    } catch (error) {
+      if (!closed) {
+        cleanup();
+        controller.error(error);
+      }
+    } finally {
+      checkingIdle = false;
     }
-    controller.enqueue(formatSse(cursor, "done", { status: currentJob.status }));
-    return true;
   };
 
-  const readBatchSafe = async (redisReader: Redis, cursor: string) => {
-    try {
-      return await readStreamBatch(
-        redisReader,
-        streamKey,
-        cursor,
-        XREAD_BLOCK_MS,
-      );
-    } catch {
-      if (isAborted()) {
-        return null;
-      }
-      throw new Error("Redis log stream read failed");
+  const scheduleIdleCheck = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ) => {
+    clearIdleTimer();
+    if (closed) {
+      return;
     }
+    idleTimer = setTimeout(() => {
+      handleIdleCheck(controller).catch(() => null);
+    }, IDLE_CHECK_MS);
   };
 
   const stream = new ReadableStream<Uint8Array>({
     cancel() {
-      stop();
+      cleanup();
     },
     async start(controller) {
       try {
@@ -245,45 +262,46 @@ const createLogStreamResponse = (input: {
             lastEventId,
             initialStatus,
           );
-          controller.close();
+          if (!closed) {
+            cleanup();
+            controller.close();
+          }
           return;
         }
 
-        reader = new Redis(config.redisUrl, { maxRetriesPerRequest: 1 });
-        let cursor =
-          lastEventId && !lastEventId.startsWith("archive:")
-            ? lastEventId
-            : "0-0";
-
-        while (!isAborted()) {
-          const entries = await readBatchSafe(reader, cursor);
-          if (!entries || isAborted()) {
-            break;
+        const handleEvent = (event: StreamEvent) => {
+          if (closed) {
+            return;
           }
-
-          const batch = enqueueLiveEntries(controller, entries, cursor);
-          ({ cursor } = batch);
-          if (batch.done) {
-            break;
+          cursor = event.id;
+          if (event.done) {
+            controller.enqueue(
+              formatSse(event.id, "done", { status: event.status }),
+            );
+            cleanup();
+            controller.close();
+            return;
           }
+          controller.enqueue(formatSse(event.id, "log", event.record));
+          scheduleIdleCheck(controller);
+        };
 
-          if (entries.length === 0) {
-            const finished = await handleEmptyBatch(controller, reader, cursor);
-            if (finished) {
-              break;
+        unsubscribe = logMultiplexer.subscribe(streamKey, {
+          lastEventId: cursor,
+          onError: (error) => {
+            if (!closed) {
+              cleanup();
+              controller.error(error);
             }
-          }
-        }
-        if (!isAborted()) {
-          controller.close();
-        }
+          },
+          onEvent: handleEvent,
+        });
+        scheduleIdleCheck(controller);
       } catch (error) {
-        if (!isAborted()) {
+        if (!closed) {
+          cleanup();
           controller.error(error);
         }
-      } finally {
-        signal.removeEventListener("abort", stop);
-        reader?.disconnect();
       }
     },
   });
@@ -324,7 +342,10 @@ export const jobRoutes = new Elysia({ name: "jobs" })
         }
         throw new ConflictError(RERUN_CONFLICTS[result.reason]);
       }
-      await publishJobWakeup(redis, organizationId);
+      await Promise.all([
+        publishJobWakeup(redis, organizationId),
+        publishReportWakeup(redis),
+      ]);
       await recordAudit(request, {
         action: "job.rerun",
         actorUserId: userId,

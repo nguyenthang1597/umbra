@@ -12,17 +12,17 @@ This document tracks concrete technical debt observed directly in the current co
 - **Remaining debt**: Standard `fetch` performs a second DNS lookup internally when opening the TCP socket, leaving a narrow TOCTOU DNS-rebinding window between `lookup()` and connect.
 - **Remediation**: Connect via a custom dialer/agent that pins the already-validated IP address on the socket while preserving TLS SNI.
 
-### 2. Missing API & Auth Rate Limiting
-- **Location**: `apps/server/src/app.ts`
-- **Current behavior**: No built-in rate limiting on `/v1/auth/*`, `/v1/*`, or `/webhooks/github`; relies entirely on an upstream reverse proxy / WAF.
-- **Remediation**: Add Redis-backed sliding-window rate limiting middleware for auth endpoints, manual pipeline triggers, and notification test pings.
+### 2. Per-Organization / Per-User Rate Limiting Tiers
+- **Location**: `apps/server/src/plugins/rate-limit.ts`
+- **Current behavior**: Per-IP atomic Redis sliding-window rate limiting is active across `/v1/auth/*`, triggers/reruns/test pings, `/v1/*` writes/reads, and `POST /webhooks/github` (exempting `/healthz`, `/metrics`, and `OPTIONS`), with fail-open resilience and `X-RateLimit-*` / `Retry-After` headers.
+- **Remaining debt**: Quotas are keyed by client IP only; authenticated organizations behind shared corporate NATs share one IP bucket, and custom per-organization rate tiers are not yet configurable in `organization_limits`.
 
 ### 3. Integration Test Coverage Gaps
 - **Location**: `libs/ci/*.test.ts`, `apps/server/src/api.test.ts`, `apps/web/`
 - **Current behavior**:
-  - 48 PostgreSQL/Redis integration tests skip unless `TEST_DATABASE_URL` and `TEST_REDIS_URL` are provided; there is no automated CI workflow running them on every commit yet.
-  - Newer PostgreSQL paths—concurrency auto-cancel under racing webhooks, `workspace_caches` exact/prefix/untrusted-PR isolation, `audit_logs` queries, and `notification_deliveries` recovery detection + worker dispatch—have strong pure unit tests but no dedicated live PostgreSQL integration tests yet.
-  - `apps/web` has unit tests (`ansi.test.ts`) and production build verification, but no browser E2E suite (Playwright) covering login, org switching, live SSE logs, and RBAC visibility.
+  - Live PostgreSQL integration suites in `libs/ci/src/{execution,retention,concurrency,caches,audit-notifications}.test.ts` and `libs/database/src/schema/ci.test.ts` cover DAG execution, leases, concurrency auto-cancel (including untrusted PR isolation and racing triggers), cross-job `loadUpstreamArtifacts`, `workspace_caches` exact/prefix/trust-isolated scopes and retention, `audit_logs`, and `notification_deliveries` recovery detection, HMAC dispatch, 3xx redirect blocking, and backoff retries.
+  - 58 PostgreSQL/Redis/S3 integration tests skip locally unless `TEST_DATABASE_URL`, `TEST_REDIS_URL`, and `TEST_S3_*` are set; `.umbra/pipeline.yml` runs the PostgreSQL + Redis suites in self-hosted CI, while external GitHub Actions CI is not configured.
+  - `apps/web` has unit tests (`ansi.test.ts`, `api.test.ts`, `dag-layout.test.ts`, `permissions.test.ts`, `status-badge.test.ts`) and production build verification, but no browser E2E suite (Playwright) covering login, org switching, live SSE logs, and RBAC visibility.
 
 ### 4. Kubernetes / Helm Packaging
 - **Location**: `infra/`
@@ -33,28 +33,23 @@ This document tracks concrete technical debt observed directly in the current co
 
 ## P2 — Performance & Scalability
 
-### 5. Artifact & Cache Memory / I/O Efficiency in Go Runner
+### 5. Artifact & Cache Memory / I/O Efficiency in Go Runner *(Resolved)*
 - **Location**: `agent/internal/dind/artifacts.go`, `agent/internal/dind/cache.go`
-- **Debt**:
-  1. `downloadInputArtifacts` reads each individual upstream artifact into memory via `io.ReadAll` before writing it to the temporary tar file; very large single artifacts (hundreds of MB) spike agent RAM. Streaming each HTTP body to a temp file (or using `Content-Length` with `io.CopyN`) eliminates the memory spike.
-  2. `hashWorkspaceFiles` creates a fresh helper container and streams `/workspace/.` via `CopyFromContainer` for each `hashFiles(...)` invocation. Computing all `hashFiles` globs in a single tar pass per job (or hashing inside one helper container) avoids redundant full-workspace reads on large monorepos.
+- **Resolution**:
+  1. Both `downloadInputArtifacts` (`streamArtifactToTar`) and `uploadArtifacts` (`uploadArtifactFromReader`) now stream each artifact via a temporary file with bounded `io.LimitReader` / `io.CopyN` instead of `io.ReadAll`, keeping agent memory usage constant regardless of artifact size.
+  2. `restoreCaches` now collects all unique `hashFiles(...)` pattern sets across all job caches/restore keys (`collectJobHashFilesPatterns`) and computes every digest in a single `/workspace/.` `CopyFromContainer` tar pass (`HashWorkspaceTar`), hashing each matched file at most once and skipping container creation entirely when no `hashFiles(...)` expression is present.
 
-### 6. Dedicated Redis Connection per SSE Log Viewer
-- **Location**: `apps/server/src/modules/jobs/routes.ts`
-- **Current behavior**: Each active `GET /v1/jobs/:jobId/logs/stream` SSE connection duplicates a Redis client (`redis.duplicate()`) to run blocking `XREAD BLOCK`.
-- **Debt**: Works cleanly at small-to-medium scale, but hundreds of simultaneous viewers on the same job linearly consume Redis connections.
-- **Remediation**: Multiplex active viewers per `(jobId, attempt)` through a single in-process broadcaster subscribed to Redis Streams or Pub/Sub.
+### 6. Dedicated Redis Connection per SSE Log Viewer *(Resolved)*
+- **Location**: `apps/server/src/modules/jobs/routes.ts`, `apps/server/src/modules/jobs/log-multiplexer.ts`
+- **Resolution**: Replaced per-viewer `new Redis()` connections with a process-wide `LogStreamMultiplexer` that shares a single lazy blocking `XREAD BLOCK` connection across all active `(jobId, attempt)` streams, performs `Last-Event-ID` catch-up and trailing checks on the shared non-blocking `redis` client, deduplicates overlap by Redis Stream ID, and automatically closes the blocking connection when idle (and skips opening one for already-completed streams).
 
-### 7. Fixed-Interval Worker Polling for Reports & Notifications
-- **Location**: `apps/worker/src/index.ts`
-- **Current behavior**: `reportStatuses` and `dispatchPendingNotifications` poll PostgreSQL every 2 seconds.
-- **Debt**: Adds ~1–2s average delivery latency and steady idle query load across multiple worker replicas.
-- **Remediation**: Reuse the existing Redis wake-up pattern (`libs/storage/src/wakeup.ts`) to trigger immediate passes when pipelines finish or test pings are queued, falling back to a slower periodic poll (e.g. 15–30s) for retries.
+### 7. Fixed-Interval Worker Polling for Reports & Notifications *(Resolved)*
+- **Location**: `libs/storage/src/wakeup.ts`, `apps/worker/src/loop.ts`, `apps/worker/src/index.ts`, `apps/server/`, `apps/runner-gateway/`
+- **Resolution**: Added Redis Pub/Sub wake-up channels (`ci:reports:wakeup` and `ci:notifications:wakeup`), coalescing `wake()` support in `startLoop`, and a shared `createWorkerWakeupSubscriber` in `apps/worker`. Pipeline mutations, job claims/completions, sweeper settlements, and notification test pings now publish immediate wake-ups while worker fallback polling slowed from 2s to 20s for retries and missed signals.
 
-### 8. Aggregate Workspace Cache Storage Quotas
-- **Location**: `libs/database/src/schema/ci.ts`, `libs/ci/src/caches.ts`
-- **Current behavior**: Workspace caches enforce a per-entry cap (`512 MiB` default) and time-based LRU retention (`RETENTION_CACHES_DAYS`), but no aggregate per-project or per-organization cache byte ceiling in `organization_limits`.
-- **Remediation**: Add `max_cache_bytes` to `organization_limits` with LRU eviction of oldest `last_accessed_at` entries when a project approaches its budget.
+### 8. Aggregate Workspace Cache Storage Quotas *(Resolved)*
+- **Location**: `libs/database/src/schema/ci.ts`, `libs/ci/src/caches.ts`, `libs/ci/src/limits.ts`, `apps/runner-gateway/src/service.ts`, `apps/server/src/modules/admin/routes.ts`, `apps/web/src/routes/admin.tsx`
+- **Resolution**: Added `max_cache_bytes` (default `5 GiB`) to `organization_limits` (editable in the Platform Admin console). `createWorkspaceCacheUpload` locks the organization's limits row, enforces aggregate byte ceilings across committed + in-flight entries, evicts oldest `last_accessed_at` committed entries atomically when overflowing (never evicting in-flight uploads or mutating on quota failure), and `runner-gateway` removes evicted S3 objects.
 
 ---
 

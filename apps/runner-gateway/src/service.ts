@@ -68,6 +68,8 @@ import {
   mintRegistryToken,
   type ObjectStore,
   publishJobWakeup,
+  publishNotificationWakeup,
+  publishReportWakeup,
   type RegistryConfig,
   type WakeupHub,
 } from "@libs/storage";
@@ -409,6 +411,7 @@ export const createRunnerService = (
             },
             "Runner claimed job",
           );
+          await publishReportWakeup(redis);
           const job = await buildAssignment(claimed, runner.id);
           return create(ClaimJobResponseSchema, { job });
         }
@@ -542,6 +545,26 @@ export const createRunnerService = (
           skipAlreadyExists: true,
           uploadUrl: "",
         });
+      }
+
+      if (result.evictedObjectKeys.length > 0) {
+        await Promise.all(
+          result.evictedObjectKeys.map((key) =>
+            store.deleteObject(key).catch((error: unknown) => {
+              logger.warn(
+                { err: error, object_key: key },
+                "Could not delete LRU-evicted cache object from storage",
+              );
+            }),
+          ),
+        );
+        logger.info(
+          {
+            evicted_count: result.evictedObjectKeys.length,
+            job_id: req.jobId,
+          },
+          "Evicted LRU workspace caches to stay within organization quota",
+        );
       }
 
       await store.ensureBucket();
@@ -734,9 +757,14 @@ export const createRunnerService = (
         "Runner reported job result",
       );
 
+      const wakeups: Promise<boolean>[] = [
+        publishReportWakeup(redis),
+        publishNotificationWakeup(redis),
+      ];
       if (finished.queued.length > 0) {
-        await publishJobWakeup(redis, finished.organizationId);
+        wakeups.push(publishJobWakeup(redis, finished.organizationId));
       }
+      await Promise.all(wakeups);
 
       return create(ReportJobResultResponseSchema, { accepted: true });
     },

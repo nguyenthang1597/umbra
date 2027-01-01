@@ -7,7 +7,11 @@ import {
   toRepositoryEvent,
   verifySignature,
 } from "@libs/github";
-import { publishJobWakeup } from "@libs/storage";
+import {
+  publishJobWakeup,
+  publishNotificationWakeup,
+  publishReportWakeup,
+} from "@libs/storage";
 import Elysia from "elysia";
 import { createHash } from "node:crypto";
 
@@ -67,9 +71,13 @@ export const webhookRoutes = new Elysia({
       delivery,
       event,
     );
-    await Promise.all(
-      result.queuedOrganizations.map((orgId) => publishJobWakeup(redis, orgId)),
+    const wakeups: Promise<boolean>[] = result.queuedOrganizations.map(
+      (orgId) => publishJobWakeup(redis, orgId),
     );
+    if (result.pipelineIds.length > 0) {
+      wakeups.push(publishReportWakeup(redis), publishNotificationWakeup(redis));
+    }
+    await Promise.all(wakeups);
     return { pipelineIds: result.pipelineIds, status: result.status };
   },
 );

@@ -3,7 +3,11 @@ import { requireGitHub } from "@deps/github";
 import { redis } from "@deps/redis";
 import { cancelPipeline, rerunPipeline, triggerManually } from "@libs/ci";
 import { schema } from "@libs/database";
-import { publishJobWakeup } from "@libs/storage";
+import {
+  publishJobWakeup,
+  publishNotificationWakeup,
+  publishReportWakeup,
+} from "@libs/storage";
 import { and, asc, desc, eq, lt, or } from "drizzle-orm";
 import Elysia from "elysia";
 import z from "zod";
@@ -122,9 +126,14 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (!result.ok) {
         throw REJECTIONS[result.reason];
       }
+      const wakeups: Promise<boolean>[] = [
+        publishReportWakeup(redis),
+        publishNotificationWakeup(redis),
+      ];
       if (result.queued.length > 0) {
-        await publishJobWakeup(redis, organizationId);
+        wakeups.push(publishJobWakeup(redis, organizationId));
       }
+      await Promise.all(wakeups);
       await recordAudit(request, {
         action: "pipeline.trigger",
         actorUserId: userId,
@@ -190,6 +199,10 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
       if (!found) {
         throw new NotFoundError("Pipeline not found");
       }
+      await Promise.all([
+        publishReportWakeup(redis),
+        publishNotificationWakeup(redis),
+      ]);
       await recordAudit(request, {
         action: "pipeline.cancel",
         actorUserId: userId,
@@ -223,9 +236,11 @@ export const pipelineRoutes = new Elysia({ name: "pipelines" })
         }
         throw new ConflictError(RERUN_PIPELINE_CONFLICTS[result.reason]);
       }
+      const wakeups: Promise<boolean>[] = [publishReportWakeup(redis)];
       if (result.queued.length > 0) {
-        await publishJobWakeup(redis, organizationId);
+        wakeups.push(publishJobWakeup(redis, organizationId));
       }
+      await Promise.all(wakeups);
       await recordAudit(request, {
         action: "pipeline.rerun",
         actorUserId: userId,

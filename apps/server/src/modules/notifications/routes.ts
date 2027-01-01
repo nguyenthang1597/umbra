@@ -1,5 +1,6 @@
 import { config } from "@config";
 import { db } from "@deps/db";
+import { redis } from "@deps/redis";
 import {
   createNotificationChannel,
   deleteNotificationChannel,
@@ -10,6 +11,7 @@ import {
   updateNotificationChannel,
   validateWebhookUrl,
 } from "@libs/ci";
+import { publishNotificationWakeup } from "@libs/storage";
 import Elysia from "elysia";
 import z from "zod";
 
@@ -190,6 +192,7 @@ export const notificationRoutes = new Elysia({
       if (!delivery) {
         throw new NotFoundError("Notification channel not found");
       }
+      await publishNotificationWakeup(redis);
       await recordAudit(request, {
         action: "notification.test",
         actorUserId: userId,

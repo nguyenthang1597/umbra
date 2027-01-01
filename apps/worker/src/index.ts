@@ -17,9 +17,12 @@ import { createJobWorker, type JobWorkerOptions } from "@libs/queue";
 import {
   archiveAttemptLogs,
   createObjectStore,
+  createWorkerWakeupSubscriber,
   markLogStreamDone,
   pruneExpiredRegistryCaches,
   publishJobWakeup,
+  publishNotificationWakeup,
+  publishReportWakeup,
 } from "@libs/storage";
 import Redis from "ioredis";
 
@@ -28,9 +31,9 @@ import { createSendVerificationEmailJobProcessor } from "./jobs/send-verificatio
 import { startLoop } from "./loop";
 
 const SWEEP_INTERVAL_MS = 5000;
-const REPORT_INTERVAL_MS = 2000;
+const REPORT_FALLBACK_INTERVAL_MS = 20_000;
 const ARCHIVE_INTERVAL_MS = 5000;
-const NOTIFICATION_INTERVAL_MS = 2000;
+const NOTIFICATION_FALLBACK_INTERVAL_MS = 20_000;
 
 const logger = createLogger({
   env: config.env,
@@ -111,6 +114,12 @@ const loops = [
       }
       if (queued.length > 0) {
         await publishJobWakeup(redis);
+      }
+      if (settled.length > 0) {
+        await Promise.all([
+          publishReportWakeup(redis),
+          publishNotificationWakeup(redis),
+        ]);
       }
       const offlinedRunners = await sweepStaleRunners(database.client);
       if (offlinedRunners > 0) {
@@ -236,45 +245,50 @@ const metricsServer = config.metricsPort
     })
   : undefined;
 
+let reportLoop: ReturnType<typeof startLoop> | undefined;
 if (config.github) {
   const github = createGitHub(config.github);
-  loops.push(
-    startLoop(
-      async () => {
-        const { errors } = await reportStatuses(database.client, github, {
-          detailsBaseUrl: config.webOrigin,
-        });
-        logErrors(errors, "Could not report a pipeline status");
-      },
-      REPORT_INTERVAL_MS,
-      (err) => logger.error({ err }, "Status reporting failed"),
-    ),
+  reportLoop = startLoop(
+    async () => {
+      const { errors } = await reportStatuses(database.client, github, {
+        detailsBaseUrl: config.webOrigin,
+      });
+      logErrors(errors, "Could not report a pipeline status");
+    },
+    REPORT_FALLBACK_INTERVAL_MS,
+    (err) => logger.error({ err }, "Status reporting failed"),
   );
+  loops.push(reportLoop);
 }
 
-loops.push(
-  startLoop(
-    async () => {
-      const { delivered, errors, failed } = await dispatchPendingNotifications(
-        database.client,
-        {
-          allowPrivate: config.allowPrivateWebhookUrls,
-          detailsBaseUrl: config.webOrigin,
-          keyring: config.keyring,
-        },
+const notificationLoop = startLoop(
+  async () => {
+    const { delivered, errors, failed } = await dispatchPendingNotifications(
+      database.client,
+      {
+        allowPrivate: config.allowPrivateWebhookUrls,
+        detailsBaseUrl: config.webOrigin,
+        keyring: config.keyring,
+      },
+    );
+    logErrors(errors, "Could not deliver a notification");
+    if (delivered > 0 || failed > 0) {
+      logger.info(
+        { delivered, failed },
+        "Notification dispatch pass completed",
       );
-      logErrors(errors, "Could not deliver a notification");
-      if (delivered > 0 || failed > 0) {
-        logger.info(
-          { delivered, failed },
-          "Notification dispatch pass completed",
-        );
-      }
-    },
-    NOTIFICATION_INTERVAL_MS,
-    (err) => logger.error({ err }, "Notification dispatch loop failed"),
-  ),
+    }
+  },
+  NOTIFICATION_FALLBACK_INTERVAL_MS,
+  (err) => logger.error({ err }, "Notification dispatch loop failed"),
 );
+loops.push(notificationLoop);
+
+const wakeupSubscriber = createWorkerWakeupSubscriber(config.redisUrl, {
+  onError: (err) => logger.warn({ err }, "Worker wake-up subscriber error"),
+  onNotification: () => notificationLoop.wake(),
+  onReport: () => reportLoop?.wake(),
+});
 
 logger.info("Worker started");
 
@@ -288,6 +302,7 @@ const shutdown = async () => {
   // An unfinished job is picked up again by another worker.
   // oxlint-disable-next-line no-undef
   setTimeout(() => process.exit(1), 10_000).unref();
+  await wakeupSubscriber.close();
   await Promise.all([...workers, ...loops].map((item) => item.close()));
   await metricsServer?.stop();
   redis.disconnect();

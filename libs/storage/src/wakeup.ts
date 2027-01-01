@@ -1,22 +1,44 @@
 import Redis from "ioredis";
 
 export const JOB_WAKEUP_CHANNEL = "ci:jobs:wakeup";
+export const REPORT_WAKEUP_CHANNEL = "ci:reports:wakeup";
+export const NOTIFICATION_WAKEUP_CHANNEL = "ci:notifications:wakeup";
 
-/**
- * Best-effort wake-up signal after jobs become QUEUED. Never throws because a
- * missed signal only costs one long-poll interval.
- */
-export const publishJobWakeup = async (
+const publishSignal = async (
   redis: Pick<Redis, "publish">,
-  organizationId?: string,
+  channel: string,
+  payload: string,
 ) => {
   try {
-    await redis.publish(JOB_WAKEUP_CHANNEL, organizationId ?? "*");
+    await redis.publish(channel, payload);
     return true;
   } catch {
     return false;
   }
 };
+
+/**
+ * Best-effort wake-up signal after jobs become QUEUED. Never throws because a
+ * missed signal only costs one long-poll interval.
+ */
+export const publishJobWakeup = (
+  redis: Pick<Redis, "publish">,
+  organizationId?: string,
+) => publishSignal(redis, JOB_WAKEUP_CHANNEL, organizationId ?? "*");
+
+/**
+ * Best-effort wake-up signal after a pipeline's status changes so the worker
+ * reports GitHub check runs immediately instead of waiting for fallback polling.
+ */
+export const publishReportWakeup = (redis: Pick<Redis, "publish">) =>
+  publishSignal(redis, REPORT_WAKEUP_CHANNEL, "1");
+
+/**
+ * Best-effort wake-up signal after notification deliveries are enqueued so the
+ * worker dispatches them immediately instead of waiting for fallback polling.
+ */
+export const publishNotificationWakeup = (redis: Pick<Redis, "publish">) =>
+  publishSignal(redis, NOTIFICATION_WAKEUP_CHANNEL, "1");
 
 interface Waiter {
   organizationId: string | null;
@@ -111,3 +133,56 @@ export const createWakeupHub = (
 };
 
 export type WakeupHub = ReturnType<typeof createWakeupHub>;
+
+export interface WorkerWakeupHandlers {
+  onError?: (error: unknown) => void;
+  onNotification?: () => void;
+  onReport?: () => void;
+}
+
+/**
+ * Maintains a single Redis Pub/Sub subscriber for background worker loops so
+ * status reporting and outbound notification dispatch wake up immediately.
+ */
+export const createWorkerWakeupSubscriber = (
+  redisUrl: string,
+  handlers: WorkerWakeupHandlers,
+) => {
+  const subscriber = new Redis(redisUrl, {
+    maxRetriesPerRequest: null,
+  });
+  let closed = false;
+
+  subscriber.on("error", (err) => {
+    handlers.onError?.(err);
+  });
+
+  subscriber.on("message", (channel) => {
+    if (closed) {
+      return;
+    }
+    if (channel === REPORT_WAKEUP_CHANNEL) {
+      handlers.onReport?.();
+    } else if (channel === NOTIFICATION_WAKEUP_CHANNEL) {
+      handlers.onNotification?.();
+    }
+  });
+
+  const ready = subscriber
+    .subscribe(REPORT_WAKEUP_CHANNEL, NOTIFICATION_WAKEUP_CHANNEL)
+    .catch((error) => {
+      handlers.onError?.(error);
+    });
+
+  const close = () => {
+    closed = true;
+    subscriber.disconnect();
+    return Promise.resolve();
+  };
+
+  return { close, ready };
+};
+
+export type WorkerWakeupSubscriber = ReturnType<
+  typeof createWorkerWakeupSubscriber
+>;
