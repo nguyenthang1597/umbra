@@ -1,0 +1,85 @@
+# syntax=docker/dockerfile:1.7
+
+FROM oven/bun:1-alpine AS base
+WORKDIR /app
+
+# Copy workspace manifests first for deterministic dependency caching.
+FROM base AS manifests
+COPY package.json bun.lock ./
+COPY apps/ec2-scaler/package.json ./apps/ec2-scaler/
+COPY apps/runner-gateway/package.json ./apps/runner-gateway/
+COPY apps/server/package.json ./apps/server/
+COPY apps/web/package.json ./apps/web/
+COPY apps/worker/package.json ./apps/worker/
+COPY libs/auth/package.json ./libs/auth/
+COPY libs/ci/package.json ./libs/ci/
+COPY libs/database/package.json ./libs/database/
+COPY libs/events/package.json ./libs/events/
+COPY libs/github/package.json ./libs/github/
+COPY libs/logger/package.json ./libs/logger/
+COPY libs/metrics/package.json ./libs/metrics/
+COPY libs/proto/package.json ./libs/proto/
+COPY libs/queue/package.json ./libs/queue/
+COPY libs/storage/package.json ./libs/storage/
+
+# Full dependencies stage (includes drizzle-kit for migrations).
+FROM manifests AS full-deps
+RUN bun install --frozen-lockfile
+
+# Production-only dependencies stage for lean runtime images.
+FROM manifests AS prod-deps
+RUN bun install --frozen-lockfile --production
+
+# ---------------------------------------------------------------------------
+# Target: migrate (one-shot Drizzle SQL migration runner)
+# ---------------------------------------------------------------------------
+FROM full-deps AS migrate
+ENV NODE_ENV=production
+COPY libs/database ./libs/database
+USER bun
+WORKDIR /app/libs/database
+CMD ["bun", "run", "--bun", "drizzle-kit", "migrate"]
+
+# Shared runtime base for all Bun control-plane services.
+# Extending prod-deps directly preserves Bun's per-workspace node_modules symlinks.
+FROM prod-deps AS runtime-base
+ENV NODE_ENV=production
+COPY libs ./libs
+
+# ---------------------------------------------------------------------------
+# Target: server (@umbra/server)
+# ---------------------------------------------------------------------------
+FROM runtime-base AS server
+COPY apps/server ./apps/server
+USER bun
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:${PORT:-3000}/healthz || exit 1
+CMD ["bun", "run", "--cwd", "apps/server", "start"]
+
+# ---------------------------------------------------------------------------
+# Target: runner-gateway (@umbra/runner-gateway)
+# ---------------------------------------------------------------------------
+FROM runtime-base AS runner-gateway
+COPY apps/runner-gateway ./apps/runner-gateway
+USER bun
+EXPOSE 3001
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:${RUNNER_GATEWAY_PORT:-3001}/healthz || exit 1
+CMD ["bun", "run", "--cwd", "apps/runner-gateway", "start"]
+
+# ---------------------------------------------------------------------------
+# Target: worker (@umbra/worker)
+# ---------------------------------------------------------------------------
+FROM runtime-base AS worker
+COPY apps/worker ./apps/worker
+USER bun
+CMD ["bun", "run", "--cwd", "apps/worker", "start"]
+
+# ---------------------------------------------------------------------------
+# Target: ec2-scaler (@umbra/ec2-scaler)
+# ---------------------------------------------------------------------------
+FROM runtime-base AS ec2-scaler
+COPY apps/ec2-scaler ./apps/ec2-scaler
+USER bun
+CMD ["bun", "run", "--cwd", "apps/ec2-scaler", "start"]

@@ -1,0 +1,86 @@
+{
+  "title": "Umbra CI Overview",
+  "uid": "umbra-ci-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Active Jobs by Status",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "umbra_jobs_active",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Runner Fleet Size",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "umbra_fleet_size",
+          "legendFormat": "{{provider}} / {{state}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Oldest Queued Job Wait (s)",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "umbra_queue_oldest_wait_seconds" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Lease Expiries (total)",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(umbra_job_lease_expiries_total)" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Job Claim Latency p95 (s)",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(umbra_job_claim_latency_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95 claim latency"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Job Timeouts & Retention Deletions",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "rate(umbra_job_timeouts_total[5m])",
+          "legendFormat": "timeout ({{kind}})"
+        },
+        {
+          "expr": "rate(umbra_retention_deleted_total[5m])",
+          "legendFormat": "retention deleted ({{resource}})"
+        }
+      ]
+    }
+  ]
+}

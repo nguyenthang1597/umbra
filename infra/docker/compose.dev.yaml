@@ -135,36 +135,6 @@ services:
     volumes:
       - registry_mirror_data:/var/lib/registry
 
-  # imgproxy:
-  #   image: docker.io/darthsim/imgproxy:v4.0.28
-  #   container_name: app-imgproxy
-  #   restart: unless-stopped
-  #   depends_on:
-  #     - seaweedfs
-  #   environment:
-  #     # Must match the assets service. Generate new ones outside development.
-  #     IMGPROXY_KEY: ${IMGPROXY_KEY:-6465762d6f6e6c792d696d6770726f78792d6b65792d6368616e67652d6d65}
-  #     IMGPROXY_SALT: ${IMGPROXY_SALT:-6465762d6f6e6c792d696d6770726f78792d73616c742d6368616e67652d6d65}
-  #     IMGPROXY_USE_S3: "true"
-  #     IMGPROXY_S3_ENDPOINT: http://seaweedfs:8333
-  #     IMGPROXY_S3_REGION: us-east-1
-  #     IMGPROXY_S3_ALLOWED_BUCKETS: assets
-  #     IMGPROXY_ALLOWED_SOURCES: s3://assets/objects/
-  #     AWS_ACCESS_KEY_ID: imgproxy-dev-key
-  #     AWS_SECRET_ACCESS_KEY: imgproxy-dev-secret
-  #     IMGPROXY_AUTO_WEBP: "true"
-  #     IMGPROXY_AUTO_AVIF: "true"
-  #     IMGPROXY_MAX_SRC_RESOLUTION: 50
-  #     IMGPROXY_MAX_ANIMATION_FRAMES: 100
-  #     IMGPROXY_TTL: 3600
-  #   ports:
-  #     - "127.0.0.1:${IMGPROXY_PORT:-8080}:8080"
-  #   healthcheck:
-  #     test: ["CMD", "imgproxy", "health"]
-  #     interval: 5s
-  #     timeout: 3s
-  #     retries: 10
-
 volumes:
   postgres_data:
     driver: local

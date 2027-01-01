@@ -1,0 +1,124 @@
+version: 1
+
+on:
+  push:
+    branches: ["main", "feat/*"]
+    paths_ignore:
+      - "docs/**"
+      - "*.md"
+  pull_request:
+    branches: ["main"]
+    paths_ignore:
+      - "docs/**"
+      - "*.md"
+
+concurrency:
+  group: "umbra-ci-${{ branch }}"
+  cancel_in_progress: true
+
+jobs:
+  lint-and-typecheck:
+    timeout_minutes: 15
+    cache:
+      - key: bun-${{ os }}-${{ arch }}-${{ hashFiles('bun.lock') }}
+        restore_keys:
+          - bun-${{ os }}-${{ arch }}-
+        paths:
+          - node_modules
+    steps:
+      - name: install
+        image: oven/bun:1-alpine
+        run: bun install --frozen-lockfile
+      - name: web-build
+        image: oven/bun:1-alpine
+        run: bun --cwd apps/web run build
+      - name: typecheck
+        image: oven/bun:1-alpine
+        run: bun run typecheck
+      - name: lint
+        image: oven/bun:1-alpine
+        run: bun run lint --deny-warnings
+
+  unit-and-integration-tests:
+    timeout_minutes: 20
+    cache:
+      - key: bun-${{ os }}-${{ arch }}-${{ hashFiles('bun.lock') }}
+        restore_keys:
+          - bun-${{ os }}-${{ arch }}-
+        paths:
+          - node_modules
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: umbra_test_password
+          POSTGRES_DB: umbra_test
+        ports: [5432]
+      redis:
+        image: redis:8-alpine
+        command: ["redis-server", "--maxmemory-policy", "noeviction"]
+        ports: [6379]
+    steps:
+      - name: install
+        image: oven/bun:1-alpine
+        run: bun install --frozen-lockfile
+      - name: test
+        image: oven/bun:1-alpine
+        env:
+          TEST_DATABASE_URL: postgres://postgres:umbra_test_password@postgres:5432/umbra_test
+          TEST_REDIS_URL: redis://redis:6379
+        run: bun run test
+
+  go-agent:
+    timeout_minutes: 15
+    env:
+      GOPATH: /workspace/.go-cache
+      GOCACHE: /workspace/.go-build-cache
+    cache:
+      - key: go-${{ os }}-${{ arch }}-${{ hashFiles('agent/go.sum') }}
+        restore_keys:
+          - go-${{ os }}-${{ arch }}-
+        paths:
+          - .go-cache
+          - .go-build-cache
+    steps:
+      - name: race-tests
+        image: golang:1.26-alpine
+        workdir: agent
+        run: |
+          apk add --no-cache gcc musl-dev
+          go test -race ./...
+      - name: build-binary
+        image: golang:1.26-alpine
+        workdir: agent
+        run: |
+          mkdir -p ../dist
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${UMBRA_COMMIT_SHA}" -o ../dist/ci-agent ./cmd/ci-agent
+    artifacts:
+      paths:
+        - dist/ci-agent
+
+  docker-verify:
+    needs: [lint-and-typecheck, unit-and-integration-tests, go-agent]
+    download_artifacts: [go-agent]
+    timeout_minutes: 25
+    steps:
+      - name: verify-agent-artifact
+        image: alpine:3.21
+        run: |
+          ls -lh dist/ci-agent
+          chmod +x dist/ci-agent
+          ./dist/ci-agent -version
+      - name: build-control-plane-images
+        image: docker:28-cli
+        run: |
+          docker build -f infra/docker/Dockerfile.control-plane --target migrate -t umbra-migrate:ci .
+          docker build -f infra/docker/Dockerfile.control-plane --target server -t umbra-server:ci .
+          docker build -f infra/docker/Dockerfile.control-plane --target runner-gateway -t umbra-runner-gateway:ci .
+          docker build -f infra/docker/Dockerfile.control-plane --target worker -t umbra-worker:ci .
+      - name: build-web-and-agent-images
+        image: docker:28-cli
+        run: |
+          docker build -f infra/docker/Dockerfile.web -t umbra-web:ci .
+          docker build -f infra/docker/Dockerfile.agent -t umbra-agent:ci .

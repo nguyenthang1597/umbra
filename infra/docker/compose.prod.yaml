@@ -1,0 +1,271 @@
+# Production-ready self-hosted Umbra stack.
+# Usage:
+#   docker compose -f infra/docker/compose.prod.yaml --env-file .env up -d --build
+# Optional profiles:
+#   --profile ec2             Include AWS EC2 fleet autoscaler
+#   --profile observability   Include Prometheus + Grafana dashboard
+
+x-common-env: &common-env
+  ENV: ${ENV:-production}
+  DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-umbra}
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://seaweedfs:8333
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8333}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-umbra}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-umbra-dev-key}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-umbra-dev-secret}
+  ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?Set ENCRYPTION_KEYS}
+  GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+  GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+  GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+  GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+  GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+  GITHUB_API_URL: ${GITHUB_API_URL:-}
+  GITHUB_URL: ${GITHUB_URL:-}
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-umbra}
+      TZ: Etc/UTC
+      PGTZ: Etc/UTC
+    volumes:
+      - umbra_postgres_prod:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-umbra}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: docker.io/library/redis:8-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - umbra_redis_prod:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  seaweedfs:
+    image: docker.io/chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=1024
+      - -volume.max=0
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "${SEAWEEDFS_S3_PORT:-8333}:8333"
+    volumes:
+      - umbra_seaweedfs_prod:/data
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.control-plane
+      target: migrate
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-umbra}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  server:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.control-plane
+      target: server
+    restart: unless-stopped
+    ports:
+      - "${SERVER_PORT:-3000}:3000"
+    environment:
+      <<: *common-env
+      PORT: "3000"
+      SECRETS: ${SECRETS:?Set SECRETS}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      ALLOW_PRIVATE_WEBHOOK_URLS: ${ALLOW_PRIVATE_WEBHOOK_URLS:-false}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  runner-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.control-plane
+      target: runner-gateway
+    restart: unless-stopped
+    ports:
+      - "${RUNNER_GATEWAY_PORT:-3001}:3001"
+    environment:
+      <<: *common-env
+      RUNNER_GATEWAY_PORT: "3001"
+      REGISTRY_URL: ${REGISTRY_URL:-}
+      REGISTRY_TOKEN_PRIVATE_KEY: ${REGISTRY_TOKEN_PRIVATE_KEY:-}
+      REGISTRY_TOKEN_ISSUER: ${REGISTRY_TOKEN_ISSUER:-umbra-control-plane}
+      REGISTRY_TOKEN_SERVICE: ${REGISTRY_TOKEN_SERVICE:-umbra-registry}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.control-plane
+      target: worker
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      WORKER_METRICS_PORT: "9101"
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RETENTION_LOGS_DAYS: ${RETENTION_LOGS_DAYS:-30}
+      RETENTION_ARTIFACTS_DAYS: ${RETENTION_ARTIFACTS_DAYS:-14}
+      RETENTION_CACHES_DAYS: ${RETENTION_CACHES_DAYS:-7}
+      RETENTION_WEBHOOK_DELIVERIES_DAYS: ${RETENTION_WEBHOOK_DELIVERIES_DAYS:-7}
+      RETENTION_AUDIT_LOGS_DAYS: ${RETENTION_AUDIT_LOGS_DAYS:-90}
+      RETENTION_NOTIFICATION_DELIVERIES_DAYS: ${RETENTION_NOTIFICATION_DELIVERIES_DAYS:-30}
+      RETENTION_INTERVAL_SECONDS: ${RETENTION_INTERVAL_SECONDS:-3600}
+      RETENTION_BATCH_SIZE: ${RETENTION_BATCH_SIZE:-100}
+      ALLOW_PRIVATE_WEBHOOK_URLS: ${ALLOW_PRIVATE_WEBHOOK_URLS:-false}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9101/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+      args:
+        VITE_API_ORIGIN: ${VITE_API_ORIGIN:-http://localhost:3000}
+        VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-http://localhost:3001}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-5173}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      server:
+        condition: service_healthy
+
+  ec2-scaler:
+    profiles: ["ec2"]
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.control-plane
+      target: ec2-scaler
+    restart: unless-stopped
+    environment:
+      ENV: ${ENV:-production}
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-umbra}
+      EC2_METRICS_PORT: "9102"
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      EC2_GATEWAY_URL: ${EC2_GATEWAY_URL:-}
+      EC2_AMI_ID: ${EC2_AMI_ID:-}
+      EC2_LAUNCH_TEMPLATE_ID: ${EC2_LAUNCH_TEMPLATE_ID:-}
+      EC2_LAUNCH_TEMPLATE_VERSION: ${EC2_LAUNCH_TEMPLATE_VERSION:-$$Latest}
+      EC2_INSTANCE_TYPE: ${EC2_INSTANCE_TYPE:-c7i.xlarge}
+      EC2_ARCH: ${EC2_ARCH:-amd64}
+      EC2_FLEET_NAME: ${EC2_FLEET_NAME:-default}
+      EC2_INSTANCE_PROFILE_NAME: ${EC2_INSTANCE_PROFILE_NAME:-umbra-ci-runner-no-permissions}
+      EC2_SUBNET_IDS: ${EC2_SUBNET_IDS:-}
+      EC2_SECURITY_GROUP_IDS: ${EC2_SECURITY_GROUP_IDS:-}
+      EC2_MAX_FLEET_SIZE: ${EC2_MAX_FLEET_SIZE:-20}
+      EC2_PREFER_SPOT: ${EC2_PREFER_SPOT:-true}
+      EC2_POLL_INTERVAL_SECONDS: ${EC2_POLL_INTERVAL_SECONDS:-10}
+      EC2_IDLE_COOLDOWN_SECONDS: ${EC2_IDLE_COOLDOWN_SECONDS:-120}
+      EC2_BOOT_TIMEOUT_SECONDS: ${EC2_BOOT_TIMEOUT_SECONDS:-300}
+      EC2_REGISTRY_MIRROR: ${EC2_REGISTRY_MIRROR:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  prometheus:
+    profiles: ["observability"]
+    image: docker.io/prom/prometheus:v3.2.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - umbra_prometheus_prod:/prometheus
+
+  grafana:
+    profiles: ["observability"]
+    image: docker.io/grafana/grafana:11.5.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3005}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - umbra_grafana_prod:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  umbra_postgres_prod:
+  umbra_redis_prod:
+  umbra_seaweedfs_prod:
+  umbra_prometheus_prod:
+  umbra_grafana_prod:

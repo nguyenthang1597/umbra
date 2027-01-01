@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: umbra-server
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["server:3000"]
+
+  - job_name: umbra-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["worker:9101"]
+
+  - job_name: umbra-ec2-scaler
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ec2-scaler:9102"]

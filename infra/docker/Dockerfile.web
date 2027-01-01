@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1.7
+
+FROM oven/bun:1-alpine AS builder
+WORKDIR /app
+
+COPY package.json bun.lock ./
+COPY apps/ec2-scaler/package.json ./apps/ec2-scaler/
+COPY apps/runner-gateway/package.json ./apps/runner-gateway/
+COPY apps/server/package.json ./apps/server/
+COPY apps/web/package.json ./apps/web/
+COPY apps/worker/package.json ./apps/worker/
+COPY libs/auth/package.json ./libs/auth/
+COPY libs/ci/package.json ./libs/ci/
+COPY libs/database/package.json ./libs/database/
+COPY libs/events/package.json ./libs/events/
+COPY libs/github/package.json ./libs/github/
+COPY libs/logger/package.json ./libs/logger/
+COPY libs/metrics/package.json ./libs/metrics/
+COPY libs/proto/package.json ./libs/proto/
+COPY libs/queue/package.json ./libs/queue/
+COPY libs/storage/package.json ./libs/storage/
+
+RUN bun install --frozen-lockfile
+
+COPY libs/auth ./libs/auth
+COPY apps/web ./apps/web
+
+ARG VITE_API_ORIGIN=http://localhost:3000
+ARG VITE_GATEWAY_URL=http://localhost:3001
+ENV VITE_API_ORIGIN=${VITE_API_ORIGIN}
+ENV VITE_GATEWAY_URL=${VITE_GATEWAY_URL}
+
+RUN bun --cwd apps/web run build
+
+FROM oven/bun:1-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3000
+
+COPY --from=builder --chown=bun:bun /app/apps/web/.output ./.output
+
+USER bun
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1
+CMD ["bun", ".output/server/index.mjs"]
