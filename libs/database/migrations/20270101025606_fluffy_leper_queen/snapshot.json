@@ -1,0 +1,456 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fe21693d-6e62-4211-87f4-d8580797bbd7",
+  "prevIds": [
+    "0d1ee63a-a7c6-46fe-bc5a-1df8f66efdef"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_caches"
+      ],
+      "writes": [
+        "s|tbl|public.workspace_caches",
+        "n|tbl|public.workspace_caches",
+        "e|tbl|public.workspace_caches",
+        "n|rel|public.workspace_caches",
+        "n|type|public.workspace_caches",
+        "n|rel|public.workspace_caches_pkey",
+        "n|rel|public.workspace_caches_scope_key",
+        "n|rel|public.workspace_caches_object_key_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_caches",
+        "workspace_caches_lookup_idx"
+      ],
+      "writes": [
+        "s|idx|public.workspace_caches_lookup_idx",
+        "n|idx|public.workspace_caches_lookup_idx",
+        "e|idx|public.workspace_caches_lookup_idx",
+        "n|rel|public.workspace_caches_lookup_idx"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_caches",
+        "n|sch|public",
+        "n|col|public.workspace_caches.organization_id",
+        "n|col|public.workspace_caches.project_id",
+        "n|col|public.workspace_caches.scope",
+        "n|col|public.workspace_caches.cache_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_caches",
+        "workspace_caches_last_accessed_idx"
+      ],
+      "writes": [
+        "s|idx|public.workspace_caches_last_accessed_idx",
+        "n|idx|public.workspace_caches_last_accessed_idx",
+        "e|idx|public.workspace_caches_last_accessed_idx",
+        "n|rel|public.workspace_caches_last_accessed_idx"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_caches",
+        "n|sch|public",
+        "n|col|public.workspace_caches.last_accessed_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_caches"
+      ],
+      "writes": [
+        "s|fk|public.workspace_caches.workspace_caches_organization_id_organization_id_fkey",
+        "n|fk|public.workspace_caches.workspace_caches_organization_id_organization_id_fkey",
+        "e|fk|public.workspace_caches.workspace_caches_organization_id_organization_id_fkey",
+        "n|con|public.workspace_caches.workspace_caches_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_caches",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.workspace_caches.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_caches"
+      ],
+      "writes": [
+        "s|fk|public.workspace_caches.workspace_caches_project_fk",
+        "n|fk|public.workspace_caches.workspace_caches_project_fk",
+        "e|fk|public.workspace_caches.workspace_caches_project_fk",
+        "n|con|public.workspace_caches.workspace_caches_project_fk"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_caches",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.workspace_caches.organization_id",
+        "n|col|public.workspace_caches.project_id",
+        "n|col|public.projects.organization_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id.organization_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "workspace_caches",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "cache_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "committed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "last_accessed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "object_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "organization_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "scope",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "size_bytes",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_lookup_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "scope",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "cache_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_last_accessed_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "last_accessed_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_project_fk",
+        "nameExplicit": true,
+        "columns": [
+          "organization_id",
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": [
+          "organization_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_scope_key",
+        "nameExplicit": true,
+        "columns": [
+          "project_id",
+          "scope",
+          "cache_key"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_object_key_key",
+        "nameExplicit": false,
+        "columns": [
+          "object_key"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_caches",
+        "name": "workspace_caches_size_positive",
+        "value": "\"size_bytes\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

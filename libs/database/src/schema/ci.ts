@@ -59,6 +59,31 @@ export const runnerStatus = pgEnum("runner_status", [
   "OFFLINE",
   "DRAINING",
 ]);
+export const notificationChannelKind = pgEnum("notification_channel_kind", [
+  "webhook",
+  "slack",
+  "discord",
+]);
+export const notificationDeliveryStatus = pgEnum(
+  "notification_delivery_status",
+  ["PENDING", "DELIVERED", "FAILED"],
+);
+
+export type StepCondition = "on_success" | "on_failure" | "always";
+
+export interface JobServiceSpec {
+  name: string;
+  image: string;
+  env?: Record<string, string>;
+  command?: string[];
+  ports?: number[];
+}
+
+export interface JobCacheSpec {
+  key: string;
+  paths: string[];
+  restoreKeys?: string[];
+}
 
 export interface JobSpec {
   steps: {
@@ -67,7 +92,11 @@ export interface JobSpec {
     run: string;
     env?: Record<string, string>;
     workdir?: string;
+    when?: StepCondition;
   }[];
+  services?: JobServiceSpec[];
+  caches?: JobCacheSpec[];
+  downloadArtifacts?: boolean | string[];
   secrets: string[];
   artifactPaths: string[];
 }
@@ -154,6 +183,7 @@ export const pipelines = pgTable(
   {
     checkRunId: bigint("check_run_id", { mode: "number" }),
     commitSha: text("commit_sha").notNull(),
+    concurrencyGroup: text("concurrency_group"),
     createdAt: at("created_at").defaultNow().notNull(),
     error: text("error"),
     finishedAt: at("finished_at"),
@@ -186,6 +216,11 @@ export const pipelines = pgTable(
       table.createdAt,
     ),
     index("pipelines_project_created_idx").on(table.projectId, table.createdAt),
+    index("pipelines_project_concurrency_active_idx")
+      .on(table.projectId, table.concurrencyGroup)
+      .where(
+        sql`${table.status} IN ('PENDING', 'RUNNING') AND ${table.concurrencyGroup} IS NOT NULL`,
+      ),
     index("pipelines_unreported_idx")
       .on(table.createdAt)
       .where(sql`${table.reportedStatus} IS DISTINCT FROM ${table.status}`),
@@ -432,4 +467,127 @@ export const webhookDeliveries = pgTable(
     receivedAt: at("received_at").defaultNow().notNull(),
   },
   (table) => [index("webhook_deliveries_received_idx").on(table.receivedAt)],
+);
+
+export const workspaceCaches = pgTable(
+  "workspace_caches",
+  {
+    cacheKey: text("cache_key").notNull(),
+    committedAt: at("committed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    id: uuidV7("id").primaryKey(),
+    lastAccessedAt: at("last_accessed_at").defaultNow().notNull(),
+    objectKey: text("object_key").notNull().unique(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    scope: text("scope").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  },
+  (table) => [
+    unique("workspace_caches_scope_key").on(
+      table.projectId,
+      table.scope,
+      table.cacheKey,
+    ),
+    foreignKey({
+      columns: [table.organizationId, table.projectId],
+      foreignColumns: [projects.organizationId, projects.id],
+      name: "workspace_caches_project_fk",
+    }).onDelete("cascade"),
+    check("workspace_caches_size_positive", sql`${table.sizeBytes} >= 0`),
+    index("workspace_caches_lookup_idx").on(
+      table.organizationId,
+      table.projectId,
+      table.scope,
+      table.cacheKey,
+    ),
+    index("workspace_caches_last_accessed_idx").on(table.lastAccessedAt),
+  ],
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    action: text("action").notNull(),
+    actorUserId: text("actor_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    id: uuidV7("id").primaryKey(),
+    ipAddress: text("ip_address"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    organizationId: organizationId(),
+    resourceId: text("resource_id"),
+    resourceType: text("resource_type").notNull(),
+  },
+  (table) => [
+    index("audit_logs_org_created_idx").on(table.organizationId, table.createdAt),
+    index("audit_logs_org_action_created_idx").on(
+      table.organizationId,
+      table.action,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const notificationChannels = pgTable(
+  "notification_channels",
+  {
+    enabled: boolean("enabled").default(true).notNull(),
+    events: text("events").array().notNull(),
+    id: uuidV7("id").primaryKey(),
+    kind: notificationChannelKind("kind").notNull(),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id"),
+    secretAuthTag: text("secret_auth_tag"),
+    secretCiphertext: text("secret_ciphertext"),
+    secretIv: text("secret_iv"),
+    secretKekVersion: integer("secret_kek_version"),
+    secretWrappedDek: text("secret_wrapped_dek"),
+    url: text("url").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.projectId],
+      foreignColumns: [projects.organizationId, projects.id],
+      name: "notification_channels_project_fk",
+    }).onDelete("cascade"),
+    index("notification_channels_org_project_idx")
+      .on(table.organizationId, table.projectId)
+      .where(sql`${table.enabled} = true`),
+  ],
+);
+
+export const notificationDeliveries = pgTable(
+  "notification_deliveries",
+  {
+    attempts: integer("attempts").default(0).notNull(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => notificationChannels.id, { onDelete: "cascade" }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    deliveredAt: at("delivered_at"),
+    event: text("event").notNull(),
+    id: uuidV7("id").primaryKey(),
+    lastError: text("last_error"),
+    lastStatusCode: integer("last_status_code"),
+    nextAttemptAt: at("next_attempt_at").defaultNow().notNull(),
+    organizationId: organizationId(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    pipelineId: uuid("pipeline_id").references(() => pipelines.id, {
+      onDelete: "set null",
+    }),
+    status: notificationDeliveryStatus("status").default("PENDING").notNull(),
+  },
+  (table) => [
+    index("notification_deliveries_pending_idx")
+      .on(table.nextAttemptAt)
+      .where(sql`${table.status} = 'PENDING'`),
+    index("notification_deliveries_channel_created_idx").on(
+      table.channelId,
+      table.createdAt,
+    ),
+  ],
 );

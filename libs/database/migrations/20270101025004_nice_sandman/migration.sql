@@ -1,0 +1,2 @@
+ALTER TABLE "pipelines" ADD COLUMN "concurrency_group" text;--> statement-breakpoint
+CREATE INDEX "pipelines_project_concurrency_active_idx" ON "pipelines" ("project_id","concurrency_group") WHERE "status" IN ('PENDING', 'RUNNING') AND "concurrency_group" IS NOT NULL;

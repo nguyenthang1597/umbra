@@ -8,6 +8,8 @@ import {
 
 export const statements = {
   ...defaultStatements,
+  audit: ["read"],
+  notification: ["read", "manage"],
   pipeline: ["trigger", "cancel", "read"],
   project: ["create", "read", "update", "delete"],
   runner: ["register", "revoke", "read"],
@@ -19,6 +21,8 @@ export const ac = createAccessControl(statements);
 export const roles = {
   admin: ac.newRole({
     ...adminAc.statements,
+    audit: ["read"],
+    notification: ["read", "manage"],
     pipeline: ["trigger", "cancel", "read"],
     project: ["create", "read", "update"],
     runner: ["register", "revoke", "read"],
@@ -26,6 +30,7 @@ export const roles = {
   }),
   member: ac.newRole({
     ...memberAc.statements,
+    notification: ["read"],
     pipeline: ["trigger", "cancel", "read"],
     project: ["read"],
     runner: ["read"],
@@ -33,6 +38,8 @@ export const roles = {
   }),
   owner: ac.newRole({
     ...ownerAc.statements,
+    audit: ["read"],
+    notification: ["read", "manage"],
     pipeline: ["trigger", "cancel", "read"],
     project: ["create", "read", "update", "delete"],
     runner: ["register", "revoke", "read"],
