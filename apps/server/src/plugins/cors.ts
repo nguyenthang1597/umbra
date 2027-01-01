@@ -2,6 +2,8 @@ import { Elysia } from "elysia";
 
 const ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const DEFAULT_ALLOWED_HEADERS = "Content-Type, Authorization, Last-Event-ID";
+const EXPOSED_HEADERS =
+  "Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-RateLimit-Policy";
 
 /**
  * Strict allowlisted CORS plugin for browser clients communicating with the
@@ -36,6 +38,7 @@ export const createCorsPlugin = (trustedOrigins: Iterable<string>) => {
 
     set.headers["access-control-allow-origin"] = origin;
     set.headers["access-control-allow-credentials"] = "true";
+    set.headers["access-control-expose-headers"] = EXPOSED_HEADERS;
     set.headers.vary = "Origin";
   });
 };

@@ -25,6 +25,16 @@ const EnvSchema = z.object({
   ENCRYPTION_KEYS: z.string().transform(parseKeyring),
   ENV: z.enum(["development", "production", "staging"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(300),
+  RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(30),
+  RATE_LIMIT_ENABLED: z
+    .enum(["true", "false", "1", "0"])
+    .default("true")
+    .transform((value) => value === "true" || value === "1"),
+  RATE_LIMIT_MUTATION_MAX: z.coerce.number().int().min(1).default(60),
+  RATE_LIMIT_TRIGGER_MAX: z.coerce.number().int().min(1).default(30),
+  RATE_LIMIT_WEBHOOK_MAX: z.coerce.number().int().min(1).default(120),
+  RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).default("redis://localhost:6379"),
   SECRETS: z
     .string()
@@ -86,6 +96,17 @@ export const config = {
   github: githubConfigFromEnv(Bun.env),
   keyring: env.ENCRYPTION_KEYS,
   port: env.PORT,
+  rateLimit: {
+    enabled: env.RATE_LIMIT_ENABLED,
+    limits: {
+      api: env.RATE_LIMIT_API_MAX,
+      auth: env.RATE_LIMIT_AUTH_MAX,
+      mutation: env.RATE_LIMIT_MUTATION_MAX,
+      trigger: env.RATE_LIMIT_TRIGGER_MAX,
+      webhook: env.RATE_LIMIT_WEBHOOK_MAX,
+    },
+    windowSeconds: env.RATE_LIMIT_WINDOW_SECONDS,
+  },
   redisUrl: env.REDIS_URL,
   secrets: env.SECRETS,
   storage: storageConfigFromEnv(Bun.env),

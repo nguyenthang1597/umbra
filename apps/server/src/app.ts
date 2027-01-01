@@ -1,5 +1,7 @@
 import { config } from "@config";
 import { getAuthOpenAPI } from "@deps/auth";
+import { logger } from "@deps/logger";
+import { redis } from "@deps/redis";
 import openapi from "@elysia/openapi";
 import Elysia from "elysia";
 
@@ -19,6 +21,10 @@ import { clientIp } from "./plugins/client-ip";
 import { createCorsPlugin } from "./plugins/cors";
 import { errors } from "./plugins/errors";
 import { metadata } from "./plugins/macro";
+import {
+  createRateLimitPlugin,
+  createRedisRateLimitStore,
+} from "./plugins/rate-limit";
 
 const authSpec = await getAuthOpenAPI("/v1/auth");
 
@@ -55,6 +61,17 @@ export const app = new Elysia({})
   .use(createCorsPlugin(config.trustedOrigins))
   .use(errors)
   .use(clientIp())
+  .use(
+    createRateLimitPlugin({
+      enabled: config.rateLimit.enabled,
+      limits: config.rateLimit.limits,
+      onStoreError: (error) => {
+        logger.warn({ err: error }, "Rate limiter store failed; failing open");
+      },
+      store: createRedisRateLimitStore(redis),
+      windowSeconds: config.rateLimit.windowSeconds,
+    }),
+  )
   .use(metadata().as("global"))
   .use(v1)
   .use(metricsRoutes)

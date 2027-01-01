@@ -78,6 +78,7 @@ All variables are documented in [`.env.example`](../.env.example).
 | **GitHub App** | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_WEBHOOK_PROXY_URL`, optional `GITHUB_API_URL` / `GITHUB_URL` | `server`, `worker`, `runner-gateway`, `scripts/*` |
 | **Object Storage** | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `server`, `runner-gateway`, `worker` |
 | **Notifications** | `ALLOW_PRIVATE_WEBHOOK_URLS` (default `false`; dev/test only) | `server`, `worker` |
+| **Rate Limiting** | `RATE_LIMIT_ENABLED` (`true`), `RATE_LIMIT_WINDOW_SECONDS` (`60`), `RATE_LIMIT_AUTH_MAX` (`30`), `RATE_LIMIT_TRIGGER_MAX` (`30`), `RATE_LIMIT_MUTATION_MAX` (`60`), `RATE_LIMIT_API_MAX` (`300`), `RATE_LIMIT_WEBHOOK_MAX` (`120`) | `server` |
 | **Email (Resend)** | `RESEND_API_KEY`, `EMAIL_FROM`, `RESEND_API_URL` | `worker` |
 | **BuildKit Cache** | `REGISTRY_URL`, `REGISTRY_TOKEN_PRIVATE_KEY`, `REGISTRY_TOKEN_ISSUER`, `REGISTRY_TOKEN_SERVICE` | `runner-gateway`, `worker` |
 | **Retention** | `RETENTION_LOGS_DAYS` (30), `RETENTION_ARTIFACTS_DAYS` (14), `RETENTION_CACHES_DAYS` (7), `RETENTION_WEBHOOK_DELIVERIES_DAYS` (7), `RETENTION_AUDIT_LOGS_DAYS` (90), `RETENTION_NOTIFICATION_DELIVERIES_DAYS` (30), `RETENTION_INTERVAL_SECONDS` (3600), `RETENTION_BATCH_SIZE` (100) | `worker` |
