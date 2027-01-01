@@ -6,11 +6,9 @@ This document tracks concrete technical debt observed directly in the current co
 
 ## P1 — Security & Correctness Hardening
 
-### 1. Outbound Webhook SSRF: Socket-Level DNS Pinning (TOCTOU)
+### 1. Outbound Webhook SSRF: Socket-Level DNS Pinning (TOCTOU) *(Resolved)*
 - **Location**: `libs/ci/src/notifications.ts` (`validateWebhookUrl`, `postWebhookSafely`)
-- **Current behavior**: Validates URL syntax, resolves DNS via `dns.lookup(..., { all: true })`, and blocks all HTTP 3xx redirects (`redirect: "manual"`) immediately before calling `fetch`.
-- **Remaining debt**: Standard `fetch` performs a second DNS lookup internally when opening the TCP socket, leaving a narrow TOCTOU DNS-rebinding window between `lookup()` and connect.
-- **Remediation**: Connect via a custom dialer/agent that pins the already-validated IP address on the socket while preserving TLS SNI.
+- **Resolution**: `validateWebhookUrl` now returns the validated `pinnedAddress`, and `postWebhookSafely` dials that exact IP directly via `node:http`/`node:https` (with an explicit pinned `lookup` callback, preserved `Host` header, TLS SNI `servername`, `tls.checkServerIdentity` verified against the original hostname, and no redirect following), closing the DNS-rebinding TOCTOU window between DNS lookup and socket connect.
 
 ### 2. Per-Organization / Per-User Rate Limiting Tiers
 - **Location**: `apps/server/src/plugins/rate-limit.ts`

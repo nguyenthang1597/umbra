@@ -1,4 +1,11 @@
+import type { AddressInfo } from "node:net";
+
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { scrubAuditMetadata } from "./audit";
 import {
@@ -6,8 +13,12 @@ import {
   isBlockedIp,
   postWebhookSafely,
   signWebhookPayload,
+  validateWebhookUrl,
   validateWebhookUrlSyntax,
 } from "./notifications";
+
+const loopbackLookup = () =>
+  Promise.resolve([{ address: "127.0.0.1", family: 4 }]);
 
 describe("notification SSRF & formatting", () => {
   test("blocks private, loopback, link-local, and IMDS IPs", () => {
@@ -144,6 +155,177 @@ describe("notification SSRF & formatting", () => {
       url: "http://127.0.0.1:4100/hook",
     });
     expect(delivered).toEqual({ ok: true, statusCode: 200 });
+  });
+
+  test("postWebhookSafely pins validated DNS IP on the real socket without a second lookup and blocks 3xx redirects", async () => {
+    const received: { body: string; host: string | undefined; path: string | undefined }[] = [];
+    const server = createHttpServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        received.push({
+          body: Buffer.concat(chunks).toString("utf8"),
+          host: req.headers.host,
+          path: req.url,
+        });
+        if (req.url === "/redirect") {
+          res.writeHead(302, {
+            location: "http://169.254.169.254/latest/meta-data/",
+          });
+          res.end();
+          return;
+        }
+        res.writeHead(202);
+        res.end("accepted");
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      // Simulate DNS returning 127.0.0.1 for a non-existent domain that OS DNS cannot resolve.
+      // Because the socket dials the pinned IP directly, OS DNS is never consulted AND Host preserves the domain!
+      let lookupCalls = 0;
+      const lookupImpl = () => {
+        lookupCalls += 1;
+        return Promise.resolve([{ address: "127.0.0.1", family: 4 }]);
+      };
+
+      const ok = await postWebhookSafely({
+        allowPrivate: true,
+        body: '{"event":"pipeline.failed"}',
+        headers: {
+          "content-type": "application/json",
+          "x-umbra-event": "pipeline.failed",
+        },
+        lookupImpl,
+        url: `http://webhook.umbra.invalid:${port}/hook?from=test`,
+      });
+      expect(ok).toEqual({ ok: true, statusCode: 202 });
+      expect(lookupCalls).toBe(1);
+      expect(received[0]).toEqual({
+        body: '{"event":"pipeline.failed"}',
+        host: `webhook.umbra.invalid:${port}`,
+        path: "/hook?from=test",
+      });
+
+      // Real HTTP 302 from the pinned socket is blocked and never followed.
+      const redirected = await postWebhookSafely({
+        allowPrivate: true,
+        body: '{"event":"pipeline.failed"}',
+        headers: { "content-type": "application/json" },
+        lookupImpl,
+        url: `http://webhook.umbra.invalid:${port}/redirect`,
+      });
+      expect(redirected.ok).toBe(false);
+      if (!redirected.ok) {
+        expect(redirected.statusCode).toBe(302);
+        expect(redirected.error).toContain("redirect");
+      }
+
+      // With allowPrivate: false, DNS resolving to a private/IMDS IP is blocked before any socket opens.
+      const blockedRebind = await validateWebhookUrl(
+        "https://rebind.umbra.invalid/hook",
+        {
+          lookupImpl: () =>
+            Promise.resolve([
+              { address: "93.184.216.34", family: 4 },
+              { address: "169.254.169.254", family: 4 },
+            ]),
+        },
+      );
+      expect(blockedRebind.ok).toBe(false);
+
+      // With allowPrivate: false and public DNS result, returns the pinned IP.
+      const allowedPublic = await validateWebhookUrl(
+        "https://hooks.umbra.invalid/hook",
+        {
+          lookupImpl: () =>
+            Promise.resolve([{ address: "93.184.216.34", family: 4 }]),
+        },
+      );
+      expect(allowedPublic).toMatchObject({
+        ok: true,
+        pinnedAddress: { address: "93.184.216.34", family: 4 },
+      });
+    } finally {
+      server.close();
+    }
+  });
+
+  test("postWebhookSafely preserves TLS SNI and verifies certificate hostname when dialing a pinned IP", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "umbra-tls-test-"));
+    const keyPath = path.join(dir, "key.pem");
+    const certPath = path.join(dir, "cert.pem");
+    const generated = Bun.spawnSync([
+      "openssl",
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-keyout",
+      keyPath,
+      "-out",
+      certPath,
+      "-days",
+      "1",
+      "-nodes",
+      "-subj",
+      "/CN=webhook.umbra.invalid",
+      "-addext",
+      "subjectAltName=DNS:webhook.umbra.invalid",
+    ]);
+    expect(generated.exitCode).toBe(0);
+
+    const key = readFileSync(keyPath);
+    const cert = readFileSync(certPath);
+    let seenSni: string | undefined;
+    let seenHost: string | undefined;
+
+    const tlsServer = createHttpsServer({ cert, key }, (req, res) => {
+      const tlsSocket = req.socket as { servername?: string };
+      seenSni = tlsSocket.servername;
+      seenHost = req.headers.host;
+      res.writeHead(200);
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => {
+      tlsServer.listen(0, "127.0.0.1", resolve);
+    });
+    const { port } = tlsServer.address() as AddressInfo;
+
+    try {
+      const ok = await postWebhookSafely({
+        allowPrivate: true,
+        body: '{"tls":true}',
+        headers: { "content-type": "application/json" },
+        lookupImpl: loopbackLookup,
+        tlsCa: cert,
+        url: `https://webhook.umbra.invalid:${port}/tls-hook`,
+      });
+      expect(ok).toEqual({ ok: true, statusCode: 200 });
+      expect(seenSni).toBe("webhook.umbra.invalid");
+      expect(seenHost).toBe(`webhook.umbra.invalid:${port}`);
+
+      // Certificate SAN mismatch against a different hostname must fail verification.
+      const mismatchError = await postWebhookSafely({
+        allowPrivate: true,
+        body: '{"tls":true}',
+        headers: { "content-type": "application/json" },
+        lookupImpl: loopbackLookup,
+        tlsCa: cert,
+        url: `https://wrong-host.umbra.invalid:${port}/tls-hook`,
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(mismatchError).not.toBeNull();
+    } finally {
+      tlsServer.close();
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 });
 

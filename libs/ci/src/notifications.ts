@@ -7,7 +7,10 @@ import {
 import { and, desc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import { checkServerIdentity } from "node:tls";
 
 import type { Database, Transaction } from "./transitions";
 
@@ -138,34 +141,73 @@ export const validateWebhookUrlSyntax = (
   return { ok: true, url: parsed };
 };
 
-/** Full SSRF validation including DNS resolution to block DNS rebinding. */
+export interface PinnedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+export type WebhookLookupFn = (
+  hostname: string,
+) => Promise<{ address: string; family: number }[]>;
+
+export type ValidateWebhookUrlResult =
+  | { ok: true; pinnedAddress: PinnedAddress | null; url: URL }
+  | { ok: false; error: string };
+
+const defaultWebhookLookup: WebhookLookupFn = (hostname) =>
+  lookup(hostname, { all: true });
+
+/**
+ * Full SSRF validation including DNS resolution. Returns a validated pinned IP
+ * address so outbound delivery can dial that exact IP without a second DNS
+ * lookup (closing the DNS-rebinding TOCTOU window).
+ */
 export const validateWebhookUrl = async (
   rawUrl: string,
-  options?: { allowPrivate?: boolean },
-): Promise<{ ok: true; url: URL } | { ok: false; error: string }> => {
+  options?: { allowPrivate?: boolean; lookupImpl?: WebhookLookupFn },
+): Promise<ValidateWebhookUrlResult> => {
   const checked = validateWebhookUrlSyntax(rawUrl, options);
-  if (!checked.ok || options?.allowPrivate) {
+  if (!checked.ok) {
     return checked;
   }
   const host = checked.url.hostname.replaceAll(/^\[|\]$/g, "");
-  if (isIP(host) !== 0) {
-    return checked;
+  const ipVersion = isIP(host);
+  if (ipVersion !== 0) {
+    return {
+      ok: true,
+      pinnedAddress: { address: host, family: ipVersion === 6 ? 6 : 4 },
+      url: checked.url,
+    };
   }
+  const resolveDns = options?.lookupImpl ?? defaultWebhookLookup;
   try {
-    const records = await lookup(host, { all: true });
+    const records = await resolveDns(host);
     if (records.length === 0) {
       return { error: "Webhook URL host did not resolve", ok: false };
     }
-    if (records.some((record) => isBlockedIp(record.address))) {
+    if (
+      !options?.allowPrivate &&
+      records.some((record) => isBlockedIp(record.address))
+    ) {
       return {
         error: "Webhook URL resolved to a blocked private or link-local IP",
         ok: false,
       };
     }
+    const primary = records[0]!;
+    const family =
+      primary.family === 6 || isIP(primary.address) === 6 ? 6 : 4;
+    return {
+      ok: true,
+      pinnedAddress: { address: primary.address, family },
+      url: checked.url,
+    };
   } catch {
+    if (options?.allowPrivate && !options?.lookupImpl) {
+      return { ok: true, pinnedAddress: null, url: checked.url };
+    }
     return { error: "Could not resolve webhook URL host", ok: false };
   }
-  return checked;
 };
 
 /** Computes the `X-Umbra-Signature-256` HMAC signature header value. */
@@ -664,35 +706,160 @@ const decryptChannelSecret = (
   );
 };
 
+const buildPinnedHeaders = (
+  headers: Record<string, string>,
+  url: URL,
+  byteLength: number,
+): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower === "host" || lower === "content-length") {
+      continue;
+    }
+    out[lower] = value;
+  }
+  out.host = url.host;
+  out["content-length"] = String(byteLength);
+  return out;
+};
+
+const sendPinnedWebhookPost = (input: {
+  body: string;
+  headers: Record<string, string>;
+  pinnedAddress: PinnedAddress;
+  timeoutMs: number;
+  tlsCa?: string | Buffer;
+  url: URL;
+}): Promise<{ statusCode: number }> =>
+  new Promise((resolve, reject) => {
+    const isHttps = input.url.protocol === "https:";
+    const originalHost = input.url.hostname.replaceAll(/^\[|\]$/g, "");
+    const defaultPort = isHttps ? 443 : 80;
+    const port = input.url.port ? Number(input.url.port) : defaultPort;
+    const bodyBuf = Buffer.from(input.body, "utf8");
+    const requestHeaders = buildPinnedHeaders(
+      input.headers,
+      input.url,
+      bodyBuf.byteLength,
+    );
+    const pinnedLookup = (
+      _hostname: string,
+      opts: unknown,
+      callback: (
+        err: NodeJS.ErrnoException | null,
+        address: string | { address: string; family: number }[],
+        family?: number,
+      ) => void,
+    ) => {
+      const wantsAll =
+        typeof opts === "object" &&
+        opts !== null &&
+        Boolean((opts as { all?: boolean }).all);
+      if (wantsAll) {
+        callback(null, [
+          {
+            address: input.pinnedAddress.address,
+            family: input.pinnedAddress.family,
+          },
+        ]);
+        return;
+      }
+      callback(null, input.pinnedAddress.address, input.pinnedAddress.family);
+    };
+
+    const baseOptions = {
+      agent: false as const,
+      family: input.pinnedAddress.family,
+      headers: requestHeaders,
+      host: input.pinnedAddress.address,
+      lookup: pinnedLookup,
+      method: "POST",
+      path: `${input.url.pathname}${input.url.search}`,
+      port,
+      timeout: input.timeoutMs,
+    };
+
+    const onResponse = (res: {
+      resume: () => void;
+      statusCode?: number;
+    }) => {
+      res.resume();
+      resolve({ statusCode: res.statusCode ?? 0 });
+    };
+
+    const req = isHttps
+      ? httpsRequest(
+          {
+            ...baseOptions,
+            ...(input.tlsCa ? { ca: input.tlsCa } : {}),
+            ...(isIP(originalHost) === 0
+              ? {
+                  checkServerIdentity: (_host, cert) =>
+                    checkServerIdentity(originalHost, cert),
+                  servername: originalHost,
+                }
+              : {}),
+            rejectUnauthorized: true,
+          },
+          onResponse,
+        )
+      : httpRequest(baseOptions, onResponse);
+
+    req.on("timeout", () => {
+      req.destroy(new Error("Webhook request timed out"));
+    });
+    req.on("error", reject);
+    req.end(bodyBuf);
+  });
+
 /**
  * Sends a single outbound webhook POST after SSRF URL/DNS validation.
- * HTTP redirects (3xx) are never followed (`redirect: "manual"`) so a public
- * endpoint cannot redirect delivery to private or link-local/IMDS addresses.
+ * Pins the validated IP directly on the TCP/TLS socket (preserving TLS SNI and
+ * hostname certificate verification) to eliminate DNS-rebinding TOCTOU windows,
+ * and never follows HTTP 3xx redirects.
  */
 export const postWebhookSafely = async (input: {
   allowPrivate?: boolean;
   body: string;
   fetchImpl?: typeof fetch;
   headers: Record<string, string>;
+  lookupImpl?: WebhookLookupFn;
   timeoutMs?: number;
+  tlsCa?: string | Buffer;
   url: string;
 }): Promise<{ ok: true; statusCode: number } | { ok: false; statusCode: number | null; error: string }> => {
   const checked = await validateWebhookUrl(input.url, {
     allowPrivate: input.allowPrivate,
+    lookupImpl: input.lookupImpl,
   });
   if (!checked.ok) {
     return { error: checked.error, ok: false, statusCode: null };
   }
 
-  const sendFetch = input.fetchImpl ?? fetch;
-  const response = await sendFetch(checked.url.toString(), {
-    body: input.body,
-    headers: input.headers,
-    method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(input.timeoutMs ?? REQUEST_TIMEOUT_MS),
-  });
-  const statusCode = response.status;
+  const timeoutMs = input.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  let statusCode: number;
+  if (input.fetchImpl || !checked.pinnedAddress) {
+    const sendFetch = input.fetchImpl ?? fetch;
+    const response = await sendFetch(checked.url.toString(), {
+      body: input.body,
+      headers: input.headers,
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    statusCode = response.status;
+  } else {
+    ({ statusCode } = await sendPinnedWebhookPost({
+      body: input.body,
+      headers: input.headers,
+      pinnedAddress: checked.pinnedAddress,
+      timeoutMs,
+      tlsCa: input.tlsCa,
+      url: checked.url,
+    }));
+  }
+
   if (statusCode >= 300 && statusCode < 400) {
     return {
       error: `Webhook endpoint returned HTTP ${statusCode} redirect, which is blocked to prevent SSRF`,
@@ -700,7 +867,7 @@ export const postWebhookSafely = async (input: {
       statusCode,
     };
   }
-  if (!response.ok) {
+  if (statusCode < 200 || statusCode >= 300) {
     return {
       error: `Endpoint returned HTTP ${statusCode}`,
       ok: false,
