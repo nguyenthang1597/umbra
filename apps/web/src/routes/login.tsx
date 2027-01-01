@@ -56,6 +56,27 @@ function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [canResendVerification, setCanResendVerification] = useState(false);
+
+  const resendVerificationMutation = useMutation({
+    mutationFn: async () =>
+      unwrapAuthResult(
+        await authClient.sendVerificationEmail({
+          email: email.trim(),
+        }),
+      ),
+    onError: (err) => {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not resend verification email',
+      );
+    },
+    onSuccess: () => {
+      setError(null);
+      setNotice('Verification email sent. Check your inbox and spam folder.');
+    },
+  });
 
   const submitMutation = useMutation({
     mutationFn: async () => {
@@ -78,12 +99,18 @@ function LoginPage() {
       return 'signup';
     },
     onError: (err) => {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      const message =
+        err instanceof Error ? err.message : 'Authentication failed';
+      setError(message);
+      if (message.toLowerCase().includes('verif')) {
+        setCanResendVerification(true);
+      }
     },
     onSuccess: async (kind) => {
       setError(null);
       await queryClient.invalidateQueries();
       if (kind === 'signup') {
+        setCanResendVerification(true);
         setNotice(
           'Account created. Check your verification email if required, then sign in.',
         );
@@ -263,6 +290,21 @@ function LoginPage() {
                 <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
                   {notice}
                 </p>
+              ) : null}
+
+              {canResendVerification && email.trim() ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-xs"
+                  disabled={resendVerificationMutation.isPending}
+                  onClick={() => resendVerificationMutation.mutate()}
+                >
+                  {resendVerificationMutation.isPending
+                    ? 'Sending verification email...'
+                    : 'Resend verification email'}
+                </Button>
               ) : null}
 
               <Button

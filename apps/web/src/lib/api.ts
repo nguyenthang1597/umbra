@@ -93,6 +93,17 @@ export interface JobArtifact {
   sizeBytes: number;
 }
 
+export interface JobAttemptSummary {
+  attempt: number;
+  exitCode: number | null;
+  failureReason: string | null;
+  finishedAt: string | null;
+  hasArchivedLogs: boolean;
+  runnerId: string | null;
+  runnerName: string | null;
+  startedAt: string;
+}
+
 export interface RunnerSummary {
   createdAt: string;
   id: string;
@@ -113,6 +124,33 @@ export interface IssuedRegistrationToken {
   expiresAt: string;
   id?: string;
   token: string;
+}
+
+export interface OrganizationLimits {
+  allowGlobalFleet: boolean;
+  maxArtifactBytes: number;
+  maxConcurrentJobs: number;
+  maxJobTimeoutSeconds: number;
+  maxLogBytes: number;
+}
+
+export interface AdminOrganizationSummary {
+  activeJobs: number;
+  createdAt: string;
+  id: string;
+  limits: OrganizationLimits;
+  name: string;
+  onlineRunners: number;
+  projectCount: number;
+  slug: string;
+}
+
+export interface PipelineListFilters {
+  before?: string;
+  branch?: string;
+  limit?: number;
+  status?: PipelineStatus;
+  triggerType?: 'manual' | 'push' | 'pull_request';
 }
 
 export class ApiError extends Error {
@@ -324,8 +362,30 @@ export const api = {
     ),
 
   // Pipelines & jobs
-  listPipelines: (projectId: string) =>
-    request<PipelineSummary[]>(`/v1/projects/${projectId}/pipelines`),
+  listPipelines: (projectId: string, filters: PipelineListFilters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.status) {
+      params.set('status', filters.status);
+    }
+    if (filters.triggerType) {
+      params.set('triggerType', filters.triggerType);
+    }
+    if (filters.branch?.trim()) {
+      params.set('branch', filters.branch.trim());
+    }
+    if (filters.limit) {
+      params.set('limit', String(filters.limit));
+    }
+    if (filters.before) {
+      params.set('before', filters.before);
+    }
+    const qs = params.toString();
+    return request<PipelineSummary[]>(
+      qs
+        ? `/v1/projects/${projectId}/pipelines?${qs}`
+        : `/v1/projects/${projectId}/pipelines`,
+    );
+  },
   triggerPipeline: (projectId: string, ref?: string) =>
     request<{ error?: string; id: string }>(
       `/v1/projects/${projectId}/pipelines`,
@@ -355,6 +415,8 @@ export const api = {
     ),
   listJobArtifacts: (jobId: string) =>
     request<JobArtifact[]>(`/v1/jobs/${jobId}/artifacts`),
+  listJobAttempts: (jobId: string) =>
+    request<JobAttemptSummary[]>(`/v1/jobs/${jobId}/attempts`),
   getArtifactDownload: (artifactId: string) =>
     request<{
       downloadUrl: string;
@@ -393,4 +455,17 @@ export const api = {
       body: '{}',
       method: 'POST',
     }),
+  listAdminOrganizations: () =>
+    request<AdminOrganizationSummary[]>('/v1/admin/organizations'),
+  updateOrganizationLimits: (
+    organizationId: string,
+    patch: Partial<OrganizationLimits>,
+  ) =>
+    request<OrganizationLimits>(
+      `/v1/admin/organizations/${encodeURIComponent(organizationId)}/limits`,
+      {
+        body: JSON.stringify(patch),
+        method: 'PATCH',
+      },
+    ),
 };

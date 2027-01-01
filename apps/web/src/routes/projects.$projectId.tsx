@@ -31,7 +31,12 @@ import {
 } from '#/components/ui/card';
 import { Input } from '#/components/ui/input';
 import { Label } from '#/components/ui/label';
-import { api, type PipelineSummary, type SecretMetadata } from '#/lib/api';
+import {
+  api,
+  type PipelineStatus,
+  type PipelineSummary,
+  type SecretMetadata,
+} from '#/lib/api';
 import { usePermissions } from '#/lib/permissions';
 
 export const Route = createFileRoute('/projects/$projectId')({
@@ -227,68 +232,148 @@ function ProjectSettingsTab({
   );
 }
 
-function ProjectPipelinesTab({ pipelines }: { pipelines: PipelineSummary[] }) {
+const PAGE_SIZE = 20;
+
+function ProjectPipelinesTab({
+  branchFilter,
+  hasMore,
+  loadingMore,
+  onBranchChange,
+  onLoadMore,
+  onStatusChange,
+  onTriggerChange,
+  pipelines,
+  statusFilter,
+  triggerFilter,
+}: {
+  branchFilter: string;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onBranchChange: (value: string) => void;
+  onLoadMore: () => void;
+  onStatusChange: (value: PipelineStatus | '') => void;
+  onTriggerChange: (value: 'manual' | 'push' | 'pull_request' | '') => void;
+  pipelines: PipelineSummary[];
+  statusFilter: PipelineStatus | '';
+  triggerFilter: 'manual' | 'push' | 'pull_request' | '';
+}) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs">
-      {pipelines.length === 0 ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">
-          No pipelines have run yet. Push a commit with{' '}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-            .umbra/pipeline.yml
-          </code>{' '}
-          or trigger a run above.
-        </div>
-      ) : (
-        <div className="divide-y divide-border/70">
-          {pipelines.map((pipeline) => (
-            <Link
-              key={pipeline.id}
-              to="/pipelines/$pipelineId"
-              params={{ pipelineId: pipeline.id }}
-              className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-accent/35"
-            >
-              <div className="flex min-w-0 items-center gap-3.5">
-                <StatusBadge status={pipeline.status} />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-xs">
-                      <GitBranch className="h-3 w-3 text-primary" />
-                      {shortRef(pipeline.ref)}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                      <GitCommitHorizontal className="h-3.5 w-3.5" />
-                      {shortSha(pipeline.commitSha)}
-                    </span>
-                    <TrustBadge trust={pipeline.trust} />
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(event) =>
+            onStatusChange(event.target.value as PipelineStatus | '')
+          }
+          className="h-8 rounded-lg border border-border/80 bg-card px-2.5 text-xs text-foreground"
+        >
+          <option value="">All statuses</option>
+          <option value="RUNNING">Running</option>
+          <option value="PENDING">Pending</option>
+          <option value="SUCCEEDED">Succeeded</option>
+          <option value="FAILED">Failed</option>
+          <option value="CANCELED">Canceled</option>
+        </select>
+        <select
+          aria-label="Filter by trigger"
+          value={triggerFilter}
+          onChange={(event) =>
+            onTriggerChange(
+              event.target.value as 'manual' | 'push' | 'pull_request' | '',
+            )
+          }
+          className="h-8 rounded-lg border border-border/80 bg-card px-2.5 text-xs text-foreground"
+        >
+          <option value="">All triggers</option>
+          <option value="push">Push</option>
+          <option value="pull_request">Pull request</option>
+          <option value="manual">Manual</option>
+        </select>
+        <Input
+          value={branchFilter}
+          onChange={(event) => onBranchChange(event.target.value)}
+          placeholder="Filter by branch or tag..."
+          className="h-8 w-52 bg-card font-mono text-xs"
+          aria-label="Filter by branch or tag"
+        />
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs">
+        {pipelines.length === 0 ? (
+          <div className="p-10 text-center text-sm text-muted-foreground">
+            No matching pipelines found. Push a commit with{' '}
+            <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+              .umbra/pipeline.yml
+            </code>{' '}
+            or trigger a run above.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/70">
+            {pipelines.map((pipeline) => (
+              <Link
+                key={pipeline.id}
+                to="/pipelines/$pipelineId"
+                params={{ pipelineId: pipeline.id }}
+                className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-accent/35"
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <StatusBadge status={pipeline.status} />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-xs">
+                        <GitBranch className="h-3 w-3 text-primary" />
+                        {shortRef(pipeline.ref)}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                        <GitCommitHorizontal className="h-3.5 w-3.5" />
+                        {shortSha(pipeline.commitSha)}
+                      </span>
+                      <TrustBadge trust={pipeline.trust} />
+                    </div>
+                    {pipeline.error ? (
+                      <p className="mt-1 truncate text-xs text-destructive">
+                        {pipeline.error}
+                      </p>
+                    ) : null}
                   </div>
-                  {pipeline.error ? (
-                    <p className="mt-1 truncate text-xs text-destructive">
-                      {pipeline.error}
-                    </p>
-                  ) : null}
                 </div>
-              </div>
-              <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                <span className="rounded-md bg-muted/60 px-2 py-0.5 capitalize">
-                  {pipeline.triggerType.replace('_', ' ')}
-                </span>
-                <LiveDuration
-                  startedAt={pipeline.createdAt}
-                  finishedAt={pipeline.finishedAt}
-                  active={
-                    pipeline.status === 'PENDING' ||
-                    pipeline.status === 'RUNNING'
-                  }
-                  className="text-foreground/90"
-                />
-                <span className="hidden sm:inline">
-                  {new Date(pipeline.createdAt).toLocaleString()}
-                </span>
-              </div>
-            </Link>
-          ))}
+                <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                  <span className="rounded-md bg-muted/60 px-2 py-0.5 capitalize">
+                    {pipeline.triggerType.replace('_', ' ')}
+                  </span>
+                  <LiveDuration
+                    startedAt={pipeline.createdAt}
+                    finishedAt={pipeline.finishedAt}
+                    active={
+                      pipeline.status === 'PENDING' ||
+                      pipeline.status === 'RUNNING'
+                    }
+                    className="text-foreground/90"
+                  />
+                  <span className="hidden sm:inline">
+                    {new Date(pipeline.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {hasMore ? (
+        <div className="flex justify-center pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+          >
+            {loadingMore ? 'Loading...' : 'Load older pipelines'}
+          </Button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -308,6 +393,12 @@ function ProjectDetailPage() {
   const canAccessSettings = canUpdateProject || canDeleteProject;
 
   const [tab, setTab] = useState<TabKey>('pipelines');
+  const [statusFilter, setStatusFilter] = useState<PipelineStatus | ''>('');
+  const [triggerFilter, setTriggerFilter] = useState<
+    'manual' | 'push' | 'pull_request' | ''
+  >('');
+  const [branchFilter, setBranchFilter] = useState('');
+  const [pipelineLimit, setPipelineLimit] = useState(PAGE_SIZE);
   const [triggerRef, setTriggerRef] = useState('');
   const [triggerError, setTriggerError] = useState<string | null>(null);
 
@@ -332,8 +423,22 @@ function ProjectDetailPage() {
 
   const pipelinesQuery = useQuery({
     enabled: hasProject,
-    queryFn: () => api.listPipelines(projectId),
-    queryKey: ['project-pipelines', activeOrgId, projectId],
+    queryFn: () =>
+      api.listPipelines(projectId, {
+        branch: branchFilter || undefined,
+        limit: pipelineLimit,
+        status: statusFilter || undefined,
+        triggerType: triggerFilter || undefined,
+      }),
+    queryKey: [
+      'project-pipelines',
+      activeOrgId,
+      projectId,
+      statusFilter,
+      triggerFilter,
+      branchFilter,
+      pipelineLimit,
+    ],
     refetchInterval: 5000,
   });
 
@@ -558,7 +663,27 @@ function ProjectDetailPage() {
       </div>
 
       {activeTab === 'pipelines' ? (
-        <ProjectPipelinesTab pipelines={pipelines} />
+        <ProjectPipelinesTab
+          pipelines={pipelines}
+          statusFilter={statusFilter}
+          triggerFilter={triggerFilter}
+          branchFilter={branchFilter}
+          hasMore={pipelines.length >= pipelineLimit}
+          loadingMore={pipelinesQuery.isFetching}
+          onStatusChange={(value) => {
+            setStatusFilter(value);
+            setPipelineLimit(PAGE_SIZE);
+          }}
+          onTriggerChange={(value) => {
+            setTriggerFilter(value);
+            setPipelineLimit(PAGE_SIZE);
+          }}
+          onBranchChange={(value) => {
+            setBranchFilter(value);
+            setPipelineLimit(PAGE_SIZE);
+          }}
+          onLoadMore={() => setPipelineLimit((n) => n + PAGE_SIZE)}
+        />
       ) : null}
 
       {activeTab === 'secrets' ? (

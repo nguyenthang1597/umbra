@@ -2,12 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Building2,
+  Check,
   Cpu,
   FolderGit2,
   LogOut,
+  Mail,
   Plus,
+  Shield,
   TerminalSquare,
   Users,
+  X,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -59,6 +63,12 @@ export function AppShell({ children, session }: AppShellProps) {
   const orgsQuery = useQuery({
     queryFn: async () => unwrapAuthResult(await authClient.organization.list()),
     queryKey: ['organizations'],
+  });
+  const invitationsQuery = useQuery({
+    queryFn: async () =>
+      unwrapAuthResult(await authClient.organization.listUserInvitations()),
+    queryKey: ['user-invitations'],
+    refetchInterval: 30_000,
   });
   const { refetch: refetchSession } = authClient.useSession();
   const { role: activeOrgRole } = usePermissions();
@@ -118,6 +128,34 @@ export function AppShell({ children, session }: AppShellProps) {
     },
   });
 
+  const acceptInviteMutation = useMutation({
+    mutationFn: async (invitation: { id: string; organizationId: string }) => {
+      unwrapAuthResult(
+        await authClient.organization.acceptInvitation({
+          invitationId: invitation.id,
+        }),
+      );
+      unwrapAuthResult(
+        await authClient.organization.setActive({
+          organizationId: invitation.organizationId,
+        }),
+      );
+    },
+    onSuccess: async () => {
+      await resetTenantState();
+    },
+  });
+
+  const rejectInviteMutation = useMutation({
+    mutationFn: async (invitationId: string) =>
+      unwrapAuthResult(
+        await authClient.organization.rejectInvitation({ invitationId }),
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['user-invitations'] });
+    },
+  });
+
   const signOutMutation = useMutation({
     mutationFn: async () => unwrapAuthResult(await authClient.signOut()),
     onSuccess: async () => {
@@ -126,10 +164,21 @@ export function AppShell({ children, session }: AppShellProps) {
     },
   });
 
-  const navItems = [
-    { icon: FolderGit2, label: 'Projects', to: '/' as const },
-    { icon: Cpu, label: 'Runners', to: '/runners' as const },
-    { icon: Users, label: 'Members', to: '/members' as const },
+  const pendingInvitations = (invitationsQuery.data ?? []).filter(
+    (inv) => inv.status === 'pending',
+  );
+
+  const navItems: {
+    icon: typeof FolderGit2;
+    label: string;
+    to: '/' | '/admin' | '/members' | '/runners';
+  }[] = [
+    { icon: FolderGit2, label: 'Projects', to: '/' },
+    { icon: Cpu, label: 'Runners', to: '/runners' },
+    { icon: Users, label: 'Members', to: '/members' },
+    ...(isPlatformAdmin
+      ? [{ icon: Shield, label: 'Admin', to: '/admin' as const }]
+      : []),
   ];
 
   const roleStyle =
@@ -290,6 +339,57 @@ export function AppShell({ children, session }: AppShellProps) {
             );
           })}
         </nav>
+
+        {pendingInvitations.length > 0 ? (
+          <div className="border-t border-sidebar-border p-3.5">
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-primary">
+              <Mail className="h-3 w-3" />
+              Invitations ({pendingInvitations.length})
+            </p>
+            <div className="space-y-2">
+              {pendingInvitations.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="rounded-lg border border-primary/25 bg-primary/5 p-2.5 text-xs"
+                >
+                  <p className="truncate font-medium text-foreground">
+                    {inv.organizationName ?? 'Organization invite'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Role: <span className="font-mono">{inv.role}</span>
+                  </p>
+                  <div className="mt-2 flex gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-6 flex-1 px-2 text-[11px]"
+                      disabled={acceptInviteMutation.isPending}
+                      onClick={() =>
+                        acceptInviteMutation.mutate({
+                          id: inv.id,
+                          organizationId: inv.organizationId,
+                        })
+                      }
+                    >
+                      <Check className="mr-1 h-3 w-3" />
+                      Accept
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-[11px]"
+                      disabled={rejectInviteMutation.isPending}
+                      onClick={() => rejectInviteMutation.mutate(inv.id)}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <div className="border-t border-sidebar-border p-3.5">
           <div className="mb-3 flex items-center gap-2.5">
