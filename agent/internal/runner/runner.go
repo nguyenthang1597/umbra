@@ -154,6 +154,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			Config:        a.Config,
 			IsolationTier: caps.IsolationTier,
 			RunnerID:      runnerID,
+			HostOS:        caps.OS,
+			HostArch:      caps.Arch,
+			CacheClient:   rpc,
 			Logger:        a.Logger,
 		}
 	}

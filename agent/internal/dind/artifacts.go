@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -18,9 +19,139 @@ import (
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/client"
 
+	"umbra/agent/internal/config"
 	"umbra/agent/internal/logshipper"
 	runnerv1 "umbra/agent/internal/proto/runnerv1"
 )
+
+const defaultMaxInputArtifactBytes int64 = 1024 * 1024 * 1024
+
+// SafeInputArtifactPath ensures an incoming artifact path stays strictly inside /workspace.
+func SafeInputArtifactPath(raw string) (string, bool) {
+	if raw == "" || strings.HasPrefix(raw, "/") || strings.ContainsRune(raw, 0) {
+		return "", false
+	}
+	cleaned := path.Clean(strings.TrimPrefix(raw, "./"))
+	if cleaned == "." || cleaned == "" || cleaned == ".." || strings.HasPrefix(cleaned, "../") || cleaned == ".git" || strings.HasPrefix(cleaned, ".git/") {
+		return "", false
+	}
+	return cleaned, true
+}
+
+func (e *Engine) downloadInputArtifacts(
+	ctx context.Context,
+	r *jobResources,
+	job *runnerv1.JobAssignment,
+	shipper *logshipper.Shipper,
+) error {
+	helperImage := e.Config.HelperImage
+	if helperImage == "" {
+		helperImage = config.DefaultHelperImage
+	}
+	if err := e.ensureImage(ctx, helperImage); err != nil {
+		return err
+	}
+
+	httpClient := e.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 5 * time.Minute}
+	}
+
+	maxTotal := defaultMaxInputArtifactBytes
+	if job.MaxArtifactBytes > 0 && job.MaxArtifactBytes < uint64(maxTotal) {
+		maxTotal = int64(job.MaxArtifactBytes)
+	}
+
+	tmpTar, err := os.CreateTemp("", "umbra-in-artifacts-*.tar")
+	if err != nil {
+		return fmt.Errorf("create temp tar for input artifacts: %w", err)
+	}
+	defer func() {
+		_ = tmpTar.Close()
+		_ = os.Remove(tmpTar.Name())
+	}()
+
+	tw := tar.NewWriter(tmpTar)
+	var totalBytes int64
+	for _, art := range job.InputArtifacts {
+		rel, ok := SafeInputArtifactPath(art.Name)
+		if !ok {
+			return fmt.Errorf("unsafe input artifact path %q", art.Name)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, art.DownloadUrl, nil)
+		if err != nil {
+			return fmt.Errorf("build download request for %q: %w", rel, err)
+		}
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("download input artifact %q: %w", rel, err)
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			_ = resp.Body.Close()
+			return fmt.Errorf("download input artifact %q returned HTTP %d", rel, resp.StatusCode)
+		}
+
+		remaining := maxTotal - totalBytes
+		if remaining < 0 {
+			remaining = 0
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, remaining+1))
+		_ = resp.Body.Close()
+		if err != nil {
+			return fmt.Errorf("read input artifact %q: %w", rel, err)
+		}
+		if int64(len(data)) > remaining {
+			return fmt.Errorf("input artifacts exceed size limit (%d bytes)", maxTotal)
+		}
+		totalBytes += int64(len(data))
+
+		if err := tw.WriteHeader(&tar.Header{
+			Name:     rel,
+			Mode:     0o644,
+			Size:     int64(len(data)),
+			Typeflag: tar.TypeReg,
+		}); err != nil {
+			return fmt.Errorf("write tar header for %q: %w", rel, err)
+		}
+		if _, err := tw.Write(data); err != nil {
+			return fmt.Errorf("write tar body for %q: %w", rel, err)
+		}
+		_, _ = fmt.Fprintf(shipper.Writer(), "Downloaded artifact %s from job %s (%d bytes)\n", rel, art.JobName, len(data))
+	}
+	if err := tw.Close(); err != nil {
+		return fmt.Errorf("close input artifacts tar: %w", err)
+	}
+	if _, err := tmpTar.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("rewind input artifacts tar: %w", err)
+	}
+
+	created, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Name: fmt.Sprintf("in-artifacts-%s", r.jobID),
+		Config: &container.Config{
+			Image:  helperImage,
+			Cmd:    []string{"/bin/true"},
+			Labels: r.labels,
+		},
+		HostConfig: &container.HostConfig{
+			Privileged: false,
+			Mounts: []mount.Mount{
+				{Type: mount.TypeVolume, Source: r.workVol, Target: "/workspace"},
+			},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("create input artifact writer container: %w", err)
+	}
+	r.containers = append(r.containers, created.ID)
+
+	if _, err := e.Docker.CopyToContainer(ctx, created.ID, client.CopyToContainerOptions{
+		DestinationPath: "/workspace",
+		Content:         tmpTar,
+	}); err != nil {
+		return fmt.Errorf("extract input artifacts to /workspace: %w", err)
+	}
+	return nil
+}
 
 // MatchArtifactPath checks if a workspace-relative path matches any configured glob.
 func MatchArtifactPath(relPath string, patterns []string) bool {

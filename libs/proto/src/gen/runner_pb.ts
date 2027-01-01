@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file runner.proto.
  */
 export const file_runner: GenFile = /*@__PURE__*/
-  fileDesc("CgxydW5uZXIucHJvdG8SD3VtYnJhLnJ1bm5lci52MSJ4CghIb3N0SW5mbxIRCgljcHVfY29yZXMYASABKA0SFAoMbWVtb3J5X2J5dGVzGAIgASgEEhIKCmRpc2tfYnl0ZXMYAyABKAQSFgoOZG9ja2VyX3ZlcnNpb24YBCABKAkSFwoPZWMyX2luc3RhbmNlX2lkGAUgASgJIpUCChVSZWdpc3RlclJ1bm5lclJlcXVlc3QSGgoScmVnaXN0cmF0aW9uX3Rva2VuGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIrCghwcm92aWRlchgFIAEoDjIZLnVtYnJhLnJ1bm5lci52MS5Qcm92aWRlchI2Cg5pc29sYXRpb25fdGllchgGIAEoDjIeLnVtYnJhLnJ1bm5lci52MS5Jc29sYXRpb25UaWVyEhMKC2lzX29uZV9zaG90GAcgASgIEhUKDWN1c3RvbV9sYWJlbHMYCCADKAkSJwoEaG9zdBgJIAEoCzIZLnVtYnJhLnJ1bm5lci52MS5Ib3N0SW5mbyKMAQoWUmVnaXN0ZXJSdW5uZXJSZXNwb25zZRIRCglydW5uZXJfaWQYASABKAkSFAoMcnVubmVyX3Rva2VuGAIgASgJEg4KBmxhYmVscxgDIAMoCRIiChpoZWFydGJlYXRfaW50ZXJ2YWxfc2Vjb25kcxgEIAEoDRIVCg1sZWFzZV9zZWNvbmRzGAUgASgNIicKD0NsYWltSm9iUmVxdWVzdBIUCgx3YWl0X3NlY29uZHMYASABKA0ioAEKB0pvYlN0ZXASDAoEbmFtZRgBIAEoCRINCgVpbWFnZRgCIAEoCRILCgNydW4YAyABKAkSLgoDZW52GAQgAygLMiEudW1icmEucnVubmVyLnYxLkpvYlN0ZXAuRW52RW50cnkSDwoHd29ya2RpchgFIAEoCRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBImwKEEJ1aWxkQ2FjaGVDb25maWcSFAoMcmVnaXN0cnlfdXJsGAEgASgJEg0KBXRva2VuGAIgASgJEhkKEXJlYWRfcmVwb3NpdG9yaWVzGAMgAygJEhgKEHdyaXRlX3JlcG9zaXRvcnkYBCABKAkimQQKDUpvYkFzc2lnbm1lbnQSDgoGam9iX2lkGAEgASgJEg8KB2F0dGVtcHQYAiABKA0SEwoLcGlwZWxpbmVfaWQYAyABKAkSEgoKcHJvamVjdF9pZBgEIAEoCRIQCghqb2JfbmFtZRgFIAEoCRIQCghyZXBvX3VybBgGIAEoCRISCgpjb21taXRfc2hhGAcgASgJEgsKA3JlZhgIIAEoCRIqCgV0cnVzdBgJIAEoDjIbLnVtYnJhLnJ1bm5lci52MS5UcnVzdExldmVsEhcKD3RpbWVvdXRfc2Vjb25kcxgKIAEoDRInCgVzdGVwcxgLIAMoCzIYLnVtYnJhLnJ1bm5lci52MS5Kb2JTdGVwEjwKB3NlY3JldHMYDCADKAsyKy51bWJyYS5ydW5uZXIudjEuSm9iQXNzaWdubWVudC5TZWNyZXRzRW50cnkSFgoOYXJ0aWZhY3RfcGF0aHMYDSADKAkSEQoJc2NtX3Rva2VuGA4gASgJEhUKDW1heF9sb2dfYnl0ZXMYDyABKAQSGgoSbWF4X2FydGlmYWN0X2J5dGVzGBAgASgEEjUKBWNhY2hlGBEgASgLMiEudW1icmEucnVubmVyLnYxLkJ1aWxkQ2FjaGVDb25maWdIAIgBARouCgxTZWNyZXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIICgZfY2FjaGUiTAoQQ2xhaW1Kb2JSZXNwb25zZRIwCgNqb2IYASABKAsyHi51bWJyYS5ydW5uZXIudjEuSm9iQXNzaWdubWVudEgAiAEBQgYKBF9qb2IiMwoQSGVhcnRiZWF0UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDSJgChFIZWFydGJlYXRSZXNwb25zZRIsCgZhY3Rpb24YASABKA4yHC51bWJyYS5ydW5uZXIudjEuTGVhc2VBY3Rpb24SHQoVbGVhc2VfZXhwaXJlc19hdF91bml4GAIgASgDIncKEEFwcGVuZExvZ1JlcXVlc3QSDgoGam9iX2lkGAEgASgJEg8KB2F0dGVtcHQYAiABKA0SCwoDc2VxGAMgASgEEgwKBGRhdGEYBCABKAwSEQoJc3RlcF9uYW1lGAUgASgJEhQKDHRpbWVzdGFtcF9tcxgGIAEoAyJsChFBcHBlbmRMb2dSZXNwb25zZRIsCgZhY3Rpb24YASABKA4yHC51bWJyYS5ydW5uZXIudjEuTGVhc2VBY3Rpb24SFgoOYWNjZXB0ZWRfYnl0ZXMYAiABKAQSEQoJdHJ1bmNhdGVkGAMgASgIInYKG0NyZWF0ZUFydGlmYWN0VXBsb2FkUmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDRIMCgRuYW1lGAMgASgJEhIKCnNpemVfYnl0ZXMYBCABKAQSFAoMY29udGVudF90eXBlGAUgASgJInQKHENyZWF0ZUFydGlmYWN0VXBsb2FkUmVzcG9uc2USEwoLYXJ0aWZhY3RfaWQYASABKAkSEgoKdXBsb2FkX3VybBgCIAEoCRISCgpvYmplY3Rfa2V5GAMgASgJEhcKD2V4cGlyZXNfYXRfdW5peBgEIAEoAyKSAQoWUmVwb3J0Sm9iUmVzdWx0UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDRIsCgdvdXRjb21lGAMgASgOMhsudW1icmEucnVubmVyLnYxLkpvYk91dGNvbWUSEQoJZXhpdF9jb2RlGAQgASgFEhYKDmZhaWx1cmVfcmVhc29uGAUgASgJIisKF1JlcG9ydEpvYlJlc3VsdFJlc3BvbnNlEhAKCGFjY2VwdGVkGAEgASgIIhYKFFJlcG9ydE9mZmxpbmVSZXF1ZXN0IiMKFVJlcG9ydE9mZmxpbmVSZXNwb25zZRIKCgJvaxgBIAEoCCpcCghQcm92aWRlchIYChRQUk9WSURFUl9VTlNQRUNJRklFRBAAEhIKDlBST1ZJREVSX0xPQ0FMEAESEAoMUFJPVklERVJfVlBTEAISEAoMUFJPVklERVJfRUMyEAMqjQEKDUlzb2xhdGlvblRpZXISHgoaSVNPTEFUSU9OX1RJRVJfVU5TUEVDSUZJRUQQABIaChZJU09MQVRJT05fVElFUl9ESU5EX1ZNEAESHgoaSVNPTEFUSU9OX1RJRVJfRElORF9TWVNCT1gQAhIgChxJU09MQVRJT05fVElFUl9ESU5EX1JPT1RMRVNTEAMqXQoKVHJ1c3RMZXZlbBIbChdUUlVTVF9MRVZFTF9VTlNQRUNJRklFRBAAEhcKE1RSVVNUX0xFVkVMX1RSVVNURUQQARIZChVUUlVTVF9MRVZFTF9VTlRSVVNURUQQAip3CgtMZWFzZUFjdGlvbhIcChhMRUFTRV9BQ1RJT05fVU5TUEVDSUZJRUQQABIZChVMRUFTRV9BQ1RJT05fQ09OVElOVUUQARIXChNMRUFTRV9BQ1RJT05fQ0FOQ0VMEAISFgoSTEVBU0VfQUNUSU9OX0FCT1JUEAMqngEKCkpvYk91dGNvbWUSGwoXSk9CX09VVENPTUVfVU5TUEVDSUZJRUQQABIZChVKT0JfT1VUQ09NRV9TVUNDRUVERUQQARIWChJKT0JfT1VUQ09NRV9GQUlMRUQQAhIYChRKT0JfT1VUQ09NRV9DQU5DRUxFRBADEiYKIkpPQl9PVVRDT01FX0lORlJBU1RSVUNUVVJFX0ZBSUxVUkUQBDKmBQoNUnVubmVyU2VydmljZRJhCg5SZWdpc3RlclJ1bm5lchImLnVtYnJhLnJ1bm5lci52MS5SZWdpc3RlclJ1bm5lclJlcXVlc3QaJy51bWJyYS5ydW5uZXIudjEuUmVnaXN0ZXJSdW5uZXJSZXNwb25zZRJPCghDbGFpbUpvYhIgLnVtYnJhLnJ1bm5lci52MS5DbGFpbUpvYlJlcXVlc3QaIS51bWJyYS5ydW5uZXIudjEuQ2xhaW1Kb2JSZXNwb25zZRJSCglIZWFydGJlYXQSIS51bWJyYS5ydW5uZXIudjEuSGVhcnRiZWF0UmVxdWVzdBoiLnVtYnJhLnJ1bm5lci52MS5IZWFydGJlYXRSZXNwb25zZRJSCglBcHBlbmRMb2cSIS51bWJyYS5ydW5uZXIudjEuQXBwZW5kTG9nUmVxdWVzdBoiLnVtYnJhLnJ1bm5lci52MS5BcHBlbmRMb2dSZXNwb25zZRJzChRDcmVhdGVBcnRpZmFjdFVwbG9hZBIsLnVtYnJhLnJ1bm5lci52MS5DcmVhdGVBcnRpZmFjdFVwbG9hZFJlcXVlc3QaLS51bWJyYS5ydW5uZXIudjEuQ3JlYXRlQXJ0aWZhY3RVcGxvYWRSZXNwb25zZRJkCg9SZXBvcnRKb2JSZXN1bHQSJy51bWJyYS5ydW5uZXIudjEuUmVwb3J0Sm9iUmVzdWx0UmVxdWVzdBooLnVtYnJhLnJ1bm5lci52MS5SZXBvcnRKb2JSZXN1bHRSZXNwb25zZRJeCg1SZXBvcnRPZmZsaW5lEiUudW1icmEucnVubmVyLnYxLlJlcG9ydE9mZmxpbmVSZXF1ZXN0GiYudW1icmEucnVubmVyLnYxLlJlcG9ydE9mZmxpbmVSZXNwb25zZUIuWix1bWJyYS9hZ2VudC9pbnRlcm5hbC9wcm90by9ydW5uZXJ2MTtydW5uZXJ2MWIGcHJvdG8z");
+  fileDesc("CgxydW5uZXIucHJvdG8SD3VtYnJhLnJ1bm5lci52MSJ4CghIb3N0SW5mbxIRCgljcHVfY29yZXMYASABKA0SFAoMbWVtb3J5X2J5dGVzGAIgASgEEhIKCmRpc2tfYnl0ZXMYAyABKAQSFgoOZG9ja2VyX3ZlcnNpb24YBCABKAkSFwoPZWMyX2luc3RhbmNlX2lkGAUgASgJIpUCChVSZWdpc3RlclJ1bm5lclJlcXVlc3QSGgoScmVnaXN0cmF0aW9uX3Rva2VuGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIrCghwcm92aWRlchgFIAEoDjIZLnVtYnJhLnJ1bm5lci52MS5Qcm92aWRlchI2Cg5pc29sYXRpb25fdGllchgGIAEoDjIeLnVtYnJhLnJ1bm5lci52MS5Jc29sYXRpb25UaWVyEhMKC2lzX29uZV9zaG90GAcgASgIEhUKDWN1c3RvbV9sYWJlbHMYCCADKAkSJwoEaG9zdBgJIAEoCzIZLnVtYnJhLnJ1bm5lci52MS5Ib3N0SW5mbyKMAQoWUmVnaXN0ZXJSdW5uZXJSZXNwb25zZRIRCglydW5uZXJfaWQYASABKAkSFAoMcnVubmVyX3Rva2VuGAIgASgJEg4KBmxhYmVscxgDIAMoCRIiChpoZWFydGJlYXRfaW50ZXJ2YWxfc2Vjb25kcxgEIAEoDRIVCg1sZWFzZV9zZWNvbmRzGAUgASgNIicKD0NsYWltSm9iUmVxdWVzdBIUCgx3YWl0X3NlY29uZHMYASABKA0i0wEKB0pvYlN0ZXASDAoEbmFtZRgBIAEoCRINCgVpbWFnZRgCIAEoCRILCgNydW4YAyABKAkSLgoDZW52GAQgAygLMiEudW1icmEucnVubmVyLnYxLkpvYlN0ZXAuRW52RW50cnkSDwoHd29ya2RpchgFIAEoCRIxCgljb25kaXRpb24YBiABKA4yHi51bWJyYS5ydW5uZXIudjEuU3RlcENvbmRpdGlvbhoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqgBCgpKb2JTZXJ2aWNlEgwKBG5hbWUYASABKAkSDQoFaW1hZ2UYAiABKAkSMQoDZW52GAMgAygLMiQudW1icmEucnVubmVyLnYxLkpvYlNlcnZpY2UuRW52RW50cnkSDwoHY29tbWFuZBgEIAMoCRINCgVwb3J0cxgFIAMoDRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIlkKDUlucHV0QXJ0aWZhY3QSEAoIam9iX25hbWUYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxkb3dubG9hZF91cmwYAyABKAkSEgoKc2l6ZV9ieXRlcxgEIAEoBCI8CghKb2JDYWNoZRILCgNrZXkYASABKAkSFAoMcmVzdG9yZV9rZXlzGAIgAygJEg0KBXBhdGhzGAMgAygJImwKEEJ1aWxkQ2FjaGVDb25maWcSFAoMcmVnaXN0cnlfdXJsGAEgASgJEg0KBXRva2VuGAIgASgJEhkKEXJlYWRfcmVwb3NpdG9yaWVzGAMgAygJEhgKEHdyaXRlX3JlcG9zaXRvcnkYBCABKAkirAUKDUpvYkFzc2lnbm1lbnQSDgoGam9iX2lkGAEgASgJEg8KB2F0dGVtcHQYAiABKA0SEwoLcGlwZWxpbmVfaWQYAyABKAkSEgoKcHJvamVjdF9pZBgEIAEoCRIQCghqb2JfbmFtZRgFIAEoCRIQCghyZXBvX3VybBgGIAEoCRISCgpjb21taXRfc2hhGAcgASgJEgsKA3JlZhgIIAEoCRIqCgV0cnVzdBgJIAEoDjIbLnVtYnJhLnJ1bm5lci52MS5UcnVzdExldmVsEhcKD3RpbWVvdXRfc2Vjb25kcxgKIAEoDRInCgVzdGVwcxgLIAMoCzIYLnVtYnJhLnJ1bm5lci52MS5Kb2JTdGVwEjwKB3NlY3JldHMYDCADKAsyKy51bWJyYS5ydW5uZXIudjEuSm9iQXNzaWdubWVudC5TZWNyZXRzRW50cnkSFgoOYXJ0aWZhY3RfcGF0aHMYDSADKAkSEQoJc2NtX3Rva2VuGA4gASgJEhUKDW1heF9sb2dfYnl0ZXMYDyABKAQSGgoSbWF4X2FydGlmYWN0X2J5dGVzGBAgASgEEjUKBWNhY2hlGBEgASgLMiEudW1icmEucnVubmVyLnYxLkJ1aWxkQ2FjaGVDb25maWdIAIgBARItCghzZXJ2aWNlcxgSIAMoCzIbLnVtYnJhLnJ1bm5lci52MS5Kb2JTZXJ2aWNlEjcKD2lucHV0X2FydGlmYWN0cxgTIAMoCzIeLnVtYnJhLnJ1bm5lci52MS5JbnB1dEFydGlmYWN0EikKBmNhY2hlcxgUIAMoCzIZLnVtYnJhLnJ1bm5lci52MS5Kb2JDYWNoZRouCgxTZWNyZXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIICgZfY2FjaGUiTAoQQ2xhaW1Kb2JSZXNwb25zZRIwCgNqb2IYASABKAsyHi51bWJyYS5ydW5uZXIudjEuSm9iQXNzaWdubWVudEgAiAEBQgYKBF9qb2IiMwoQSGVhcnRiZWF0UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDSJgChFIZWFydGJlYXRSZXNwb25zZRIsCgZhY3Rpb24YASABKA4yHC51bWJyYS5ydW5uZXIudjEuTGVhc2VBY3Rpb24SHQoVbGVhc2VfZXhwaXJlc19hdF91bml4GAIgASgDIncKEEFwcGVuZExvZ1JlcXVlc3QSDgoGam9iX2lkGAEgASgJEg8KB2F0dGVtcHQYAiABKA0SCwoDc2VxGAMgASgEEgwKBGRhdGEYBCABKAwSEQoJc3RlcF9uYW1lGAUgASgJEhQKDHRpbWVzdGFtcF9tcxgGIAEoAyJsChFBcHBlbmRMb2dSZXNwb25zZRIsCgZhY3Rpb24YASABKA4yHC51bWJyYS5ydW5uZXIudjEuTGVhc2VBY3Rpb24SFgoOYWNjZXB0ZWRfYnl0ZXMYAiABKAQSEQoJdHJ1bmNhdGVkGAMgASgIInYKG0NyZWF0ZUFydGlmYWN0VXBsb2FkUmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDRIMCgRuYW1lGAMgASgJEhIKCnNpemVfYnl0ZXMYBCABKAQSFAoMY29udGVudF90eXBlGAUgASgJInQKHENyZWF0ZUFydGlmYWN0VXBsb2FkUmVzcG9uc2USEwoLYXJ0aWZhY3RfaWQYASABKAkSEgoKdXBsb2FkX3VybBgCIAEoCRISCgpvYmplY3Rfa2V5GAMgASgJEhcKD2V4cGlyZXNfYXRfdW5peBgEIAEoAyKSAQoWUmVwb3J0Sm9iUmVzdWx0UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDRIsCgdvdXRjb21lGAMgASgOMhsudW1icmEucnVubmVyLnYxLkpvYk91dGNvbWUSEQoJZXhpdF9jb2RlGAQgASgFEhYKDmZhaWx1cmVfcmVhc29uGAUgASgJIisKF1JlcG9ydEpvYlJlc3VsdFJlc3BvbnNlEhAKCGFjY2VwdGVkGAEgASgIIhYKFFJlcG9ydE9mZmxpbmVSZXF1ZXN0IiMKFVJlcG9ydE9mZmxpbmVSZXNwb25zZRIKCgJvaxgBIAEoCCJZChNSZXNvbHZlQ2FjaGVSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCRIPCgdhdHRlbXB0GAIgASgNEgsKA2tleRgDIAEoCRIUCgxyZXN0b3JlX2tleXMYBCADKAkidwoUUmVzb2x2ZUNhY2hlUmVzcG9uc2USCwoDaGl0GAEgASgIEhMKC2V4YWN0X21hdGNoGAIgASgIEhMKC21hdGNoZWRfa2V5GAMgASgJEhQKDGRvd25sb2FkX3VybBgEIAEoCRISCgpzaXplX2J5dGVzGAUgASgEIlwKGENyZWF0ZUNhY2hlVXBsb2FkUmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDRILCgNrZXkYAyABKAkSEgoKc2l6ZV9ieXRlcxgEIAEoBCJyChlDcmVhdGVDYWNoZVVwbG9hZFJlc3BvbnNlEhAKCGNhY2hlX2lkGAEgASgJEhIKCnVwbG9hZF91cmwYAiABKAkSEgoKb2JqZWN0X2tleRgDIAEoCRIbChNza2lwX2FscmVhZHlfZXhpc3RzGAQgASgIImEKGENvbW1pdENhY2hlVXBsb2FkUmVxdWVzdBIOCgZqb2JfaWQYASABKAkSDwoHYXR0ZW1wdBgCIAEoDRIQCghjYWNoZV9pZBgDIAEoCRISCgpzaXplX2J5dGVzGAQgASgEIi4KGUNvbW1pdENhY2hlVXBsb2FkUmVzcG9uc2USEQoJY29tbWl0dGVkGAEgASgIKlwKCFByb3ZpZGVyEhgKFFBST1ZJREVSX1VOU1BFQ0lGSUVEEAASEgoOUFJPVklERVJfTE9DQUwQARIQCgxQUk9WSURFUl9WUFMQAhIQCgxQUk9WSURFUl9FQzIQAyqNAQoNSXNvbGF0aW9uVGllchIeChpJU09MQVRJT05fVElFUl9VTlNQRUNJRklFRBAAEhoKFklTT0xBVElPTl9USUVSX0RJTkRfVk0QARIeChpJU09MQVRJT05fVElFUl9ESU5EX1NZU0JPWBACEiAKHElTT0xBVElPTl9USUVSX0RJTkRfUk9PVExFU1MQAypdCgpUcnVzdExldmVsEhsKF1RSVVNUX0xFVkVMX1VOU1BFQ0lGSUVEEAASFwoTVFJVU1RfTEVWRUxfVFJVU1RFRBABEhkKFVRSVVNUX0xFVkVMX1VOVFJVU1RFRBACKncKC0xlYXNlQWN0aW9uEhwKGExFQVNFX0FDVElPTl9VTlNQRUNJRklFRBAAEhkKFUxFQVNFX0FDVElPTl9DT05USU5VRRABEhcKE0xFQVNFX0FDVElPTl9DQU5DRUwQAhIWChJMRUFTRV9BQ1RJT05fQUJPUlQQAyqeAQoKSm9iT3V0Y29tZRIbChdKT0JfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhkKFUpPQl9PVVRDT01FX1NVQ0NFRURFRBABEhYKEkpPQl9PVVRDT01FX0ZBSUxFRBACEhgKFEpPQl9PVVRDT01FX0NBTkNFTEVEEAMSJgoiSk9CX09VVENPTUVfSU5GUkFTVFJVQ1RVUkVfRkFJTFVSRRAEKogBCg1TdGVwQ29uZGl0aW9uEh4KGlNURVBfQ09ORElUSU9OX1VOU1BFQ0lGSUVEEAASHQoZU1RFUF9DT05ESVRJT05fT05fU1VDQ0VTUxABEh0KGVNURVBfQ09ORElUSU9OX09OX0ZBSUxVUkUQAhIZChVTVEVQX0NPTkRJVElPTl9BTFdBWVMQAzLbBwoNUnVubmVyU2VydmljZRJhCg5SZWdpc3RlclJ1bm5lchImLnVtYnJhLnJ1bm5lci52MS5SZWdpc3RlclJ1bm5lclJlcXVlc3QaJy51bWJyYS5ydW5uZXIudjEuUmVnaXN0ZXJSdW5uZXJSZXNwb25zZRJPCghDbGFpbUpvYhIgLnVtYnJhLnJ1bm5lci52MS5DbGFpbUpvYlJlcXVlc3QaIS51bWJyYS5ydW5uZXIudjEuQ2xhaW1Kb2JSZXNwb25zZRJSCglIZWFydGJlYXQSIS51bWJyYS5ydW5uZXIudjEuSGVhcnRiZWF0UmVxdWVzdBoiLnVtYnJhLnJ1bm5lci52MS5IZWFydGJlYXRSZXNwb25zZRJSCglBcHBlbmRMb2cSIS51bWJyYS5ydW5uZXIudjEuQXBwZW5kTG9nUmVxdWVzdBoiLnVtYnJhLnJ1bm5lci52MS5BcHBlbmRMb2dSZXNwb25zZRJzChRDcmVhdGVBcnRpZmFjdFVwbG9hZBIsLnVtYnJhLnJ1bm5lci52MS5DcmVhdGVBcnRpZmFjdFVwbG9hZFJlcXVlc3QaLS51bWJyYS5ydW5uZXIudjEuQ3JlYXRlQXJ0aWZhY3RVcGxvYWRSZXNwb25zZRJkCg9SZXBvcnRKb2JSZXN1bHQSJy51bWJyYS5ydW5uZXIudjEuUmVwb3J0Sm9iUmVzdWx0UmVxdWVzdBooLnVtYnJhLnJ1bm5lci52MS5SZXBvcnRKb2JSZXN1bHRSZXNwb25zZRJeCg1SZXBvcnRPZmZsaW5lEiUudW1icmEucnVubmVyLnYxLlJlcG9ydE9mZmxpbmVSZXF1ZXN0GiYudW1icmEucnVubmVyLnYxLlJlcG9ydE9mZmxpbmVSZXNwb25zZRJbCgxSZXNvbHZlQ2FjaGUSJC51bWJyYS5ydW5uZXIudjEuUmVzb2x2ZUNhY2hlUmVxdWVzdBolLnVtYnJhLnJ1bm5lci52MS5SZXNvbHZlQ2FjaGVSZXNwb25zZRJqChFDcmVhdGVDYWNoZVVwbG9hZBIpLnVtYnJhLnJ1bm5lci52MS5DcmVhdGVDYWNoZVVwbG9hZFJlcXVlc3QaKi51bWJyYS5ydW5uZXIudjEuQ3JlYXRlQ2FjaGVVcGxvYWRSZXNwb25zZRJqChFDb21taXRDYWNoZVVwbG9hZBIpLnVtYnJhLnJ1bm5lci52MS5Db21taXRDYWNoZVVwbG9hZFJlcXVlc3QaKi51bWJyYS5ydW5uZXIudjEuQ29tbWl0Q2FjaGVVcGxvYWRSZXNwb25zZUIuWix1bWJyYS9hZ2VudC9pbnRlcm5hbC9wcm90by9ydW5uZXJ2MTtydW5uZXJ2MWIGcHJvdG8z");
 
 /**
  * @generated from message umbra.runner.v1.HostInfo
@@ -188,6 +188,11 @@ export type JobStep = Message<"umbra.runner.v1.JobStep"> & {
    * @generated from field: string workdir = 5;
    */
   workdir: string;
+
+  /**
+   * @generated from field: umbra.runner.v1.StepCondition condition = 6;
+   */
+  condition: StepCondition;
 };
 
 /**
@@ -196,6 +201,102 @@ export type JobStep = Message<"umbra.runner.v1.JobStep"> & {
  */
 export const JobStepSchema: GenMessage<JobStep> = /*@__PURE__*/
   messageDesc(file_runner, 4);
+
+/**
+ * @generated from message umbra.runner.v1.JobService
+ */
+export type JobService = Message<"umbra.runner.v1.JobService"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string image = 2;
+   */
+  image: string;
+
+  /**
+   * @generated from field: map<string, string> env = 3;
+   */
+  env: { [key: string]: string };
+
+  /**
+   * @generated from field: repeated string command = 4;
+   */
+  command: string[];
+
+  /**
+   * @generated from field: repeated uint32 ports = 5;
+   */
+  ports: number[];
+};
+
+/**
+ * Describes the message umbra.runner.v1.JobService.
+ * Use `create(JobServiceSchema)` to create a new message.
+ */
+export const JobServiceSchema: GenMessage<JobService> = /*@__PURE__*/
+  messageDesc(file_runner, 5);
+
+/**
+ * @generated from message umbra.runner.v1.InputArtifact
+ */
+export type InputArtifact = Message<"umbra.runner.v1.InputArtifact"> & {
+  /**
+   * @generated from field: string job_name = 1;
+   */
+  jobName: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string download_url = 3;
+   */
+  downloadUrl: string;
+
+  /**
+   * @generated from field: uint64 size_bytes = 4;
+   */
+  sizeBytes: bigint;
+};
+
+/**
+ * Describes the message umbra.runner.v1.InputArtifact.
+ * Use `create(InputArtifactSchema)` to create a new message.
+ */
+export const InputArtifactSchema: GenMessage<InputArtifact> = /*@__PURE__*/
+  messageDesc(file_runner, 6);
+
+/**
+ * @generated from message umbra.runner.v1.JobCache
+ */
+export type JobCache = Message<"umbra.runner.v1.JobCache"> & {
+  /**
+   * @generated from field: string key = 1;
+   */
+  key: string;
+
+  /**
+   * @generated from field: repeated string restore_keys = 2;
+   */
+  restoreKeys: string[];
+
+  /**
+   * @generated from field: repeated string paths = 3;
+   */
+  paths: string[];
+};
+
+/**
+ * Describes the message umbra.runner.v1.JobCache.
+ * Use `create(JobCacheSchema)` to create a new message.
+ */
+export const JobCacheSchema: GenMessage<JobCache> = /*@__PURE__*/
+  messageDesc(file_runner, 7);
 
 /**
  * @generated from message umbra.runner.v1.BuildCacheConfig
@@ -227,7 +328,7 @@ export type BuildCacheConfig = Message<"umbra.runner.v1.BuildCacheConfig"> & {
  * Use `create(BuildCacheConfigSchema)` to create a new message.
  */
 export const BuildCacheConfigSchema: GenMessage<BuildCacheConfig> = /*@__PURE__*/
-  messageDesc(file_runner, 5);
+  messageDesc(file_runner, 8);
 
 /**
  * @generated from message umbra.runner.v1.JobAssignment
@@ -317,6 +418,21 @@ export type JobAssignment = Message<"umbra.runner.v1.JobAssignment"> & {
    * @generated from field: optional umbra.runner.v1.BuildCacheConfig cache = 17;
    */
   cache?: BuildCacheConfig | undefined;
+
+  /**
+   * @generated from field: repeated umbra.runner.v1.JobService services = 18;
+   */
+  services: JobService[];
+
+  /**
+   * @generated from field: repeated umbra.runner.v1.InputArtifact input_artifacts = 19;
+   */
+  inputArtifacts: InputArtifact[];
+
+  /**
+   * @generated from field: repeated umbra.runner.v1.JobCache caches = 20;
+   */
+  caches: JobCache[];
 };
 
 /**
@@ -324,7 +440,7 @@ export type JobAssignment = Message<"umbra.runner.v1.JobAssignment"> & {
  * Use `create(JobAssignmentSchema)` to create a new message.
  */
 export const JobAssignmentSchema: GenMessage<JobAssignment> = /*@__PURE__*/
-  messageDesc(file_runner, 6);
+  messageDesc(file_runner, 9);
 
 /**
  * @generated from message umbra.runner.v1.ClaimJobResponse
@@ -341,7 +457,7 @@ export type ClaimJobResponse = Message<"umbra.runner.v1.ClaimJobResponse"> & {
  * Use `create(ClaimJobResponseSchema)` to create a new message.
  */
 export const ClaimJobResponseSchema: GenMessage<ClaimJobResponse> = /*@__PURE__*/
-  messageDesc(file_runner, 7);
+  messageDesc(file_runner, 10);
 
 /**
  * @generated from message umbra.runner.v1.HeartbeatRequest
@@ -363,7 +479,7 @@ export type HeartbeatRequest = Message<"umbra.runner.v1.HeartbeatRequest"> & {
  * Use `create(HeartbeatRequestSchema)` to create a new message.
  */
 export const HeartbeatRequestSchema: GenMessage<HeartbeatRequest> = /*@__PURE__*/
-  messageDesc(file_runner, 8);
+  messageDesc(file_runner, 11);
 
 /**
  * @generated from message umbra.runner.v1.HeartbeatResponse
@@ -385,7 +501,7 @@ export type HeartbeatResponse = Message<"umbra.runner.v1.HeartbeatResponse"> & {
  * Use `create(HeartbeatResponseSchema)` to create a new message.
  */
 export const HeartbeatResponseSchema: GenMessage<HeartbeatResponse> = /*@__PURE__*/
-  messageDesc(file_runner, 9);
+  messageDesc(file_runner, 12);
 
 /**
  * @generated from message umbra.runner.v1.AppendLogRequest
@@ -427,7 +543,7 @@ export type AppendLogRequest = Message<"umbra.runner.v1.AppendLogRequest"> & {
  * Use `create(AppendLogRequestSchema)` to create a new message.
  */
 export const AppendLogRequestSchema: GenMessage<AppendLogRequest> = /*@__PURE__*/
-  messageDesc(file_runner, 10);
+  messageDesc(file_runner, 13);
 
 /**
  * @generated from message umbra.runner.v1.AppendLogResponse
@@ -454,7 +570,7 @@ export type AppendLogResponse = Message<"umbra.runner.v1.AppendLogResponse"> & {
  * Use `create(AppendLogResponseSchema)` to create a new message.
  */
 export const AppendLogResponseSchema: GenMessage<AppendLogResponse> = /*@__PURE__*/
-  messageDesc(file_runner, 11);
+  messageDesc(file_runner, 14);
 
 /**
  * @generated from message umbra.runner.v1.CreateArtifactUploadRequest
@@ -491,7 +607,7 @@ export type CreateArtifactUploadRequest = Message<"umbra.runner.v1.CreateArtifac
  * Use `create(CreateArtifactUploadRequestSchema)` to create a new message.
  */
 export const CreateArtifactUploadRequestSchema: GenMessage<CreateArtifactUploadRequest> = /*@__PURE__*/
-  messageDesc(file_runner, 12);
+  messageDesc(file_runner, 15);
 
 /**
  * @generated from message umbra.runner.v1.CreateArtifactUploadResponse
@@ -523,7 +639,7 @@ export type CreateArtifactUploadResponse = Message<"umbra.runner.v1.CreateArtifa
  * Use `create(CreateArtifactUploadResponseSchema)` to create a new message.
  */
 export const CreateArtifactUploadResponseSchema: GenMessage<CreateArtifactUploadResponse> = /*@__PURE__*/
-  messageDesc(file_runner, 13);
+  messageDesc(file_runner, 16);
 
 /**
  * @generated from message umbra.runner.v1.ReportJobResultRequest
@@ -560,7 +676,7 @@ export type ReportJobResultRequest = Message<"umbra.runner.v1.ReportJobResultReq
  * Use `create(ReportJobResultRequestSchema)` to create a new message.
  */
 export const ReportJobResultRequestSchema: GenMessage<ReportJobResultRequest> = /*@__PURE__*/
-  messageDesc(file_runner, 14);
+  messageDesc(file_runner, 17);
 
 /**
  * @generated from message umbra.runner.v1.ReportJobResultResponse
@@ -577,7 +693,7 @@ export type ReportJobResultResponse = Message<"umbra.runner.v1.ReportJobResultRe
  * Use `create(ReportJobResultResponseSchema)` to create a new message.
  */
 export const ReportJobResultResponseSchema: GenMessage<ReportJobResultResponse> = /*@__PURE__*/
-  messageDesc(file_runner, 15);
+  messageDesc(file_runner, 18);
 
 /**
  * @generated from message umbra.runner.v1.ReportOfflineRequest
@@ -590,7 +706,7 @@ export type ReportOfflineRequest = Message<"umbra.runner.v1.ReportOfflineRequest
  * Use `create(ReportOfflineRequestSchema)` to create a new message.
  */
 export const ReportOfflineRequestSchema: GenMessage<ReportOfflineRequest> = /*@__PURE__*/
-  messageDesc(file_runner, 16);
+  messageDesc(file_runner, 19);
 
 /**
  * @generated from message umbra.runner.v1.ReportOfflineResponse
@@ -607,7 +723,189 @@ export type ReportOfflineResponse = Message<"umbra.runner.v1.ReportOfflineRespon
  * Use `create(ReportOfflineResponseSchema)` to create a new message.
  */
 export const ReportOfflineResponseSchema: GenMessage<ReportOfflineResponse> = /*@__PURE__*/
-  messageDesc(file_runner, 17);
+  messageDesc(file_runner, 20);
+
+/**
+ * @generated from message umbra.runner.v1.ResolveCacheRequest
+ */
+export type ResolveCacheRequest = Message<"umbra.runner.v1.ResolveCacheRequest"> & {
+  /**
+   * @generated from field: string job_id = 1;
+   */
+  jobId: string;
+
+  /**
+   * @generated from field: uint32 attempt = 2;
+   */
+  attempt: number;
+
+  /**
+   * @generated from field: string key = 3;
+   */
+  key: string;
+
+  /**
+   * @generated from field: repeated string restore_keys = 4;
+   */
+  restoreKeys: string[];
+};
+
+/**
+ * Describes the message umbra.runner.v1.ResolveCacheRequest.
+ * Use `create(ResolveCacheRequestSchema)` to create a new message.
+ */
+export const ResolveCacheRequestSchema: GenMessage<ResolveCacheRequest> = /*@__PURE__*/
+  messageDesc(file_runner, 21);
+
+/**
+ * @generated from message umbra.runner.v1.ResolveCacheResponse
+ */
+export type ResolveCacheResponse = Message<"umbra.runner.v1.ResolveCacheResponse"> & {
+  /**
+   * @generated from field: bool hit = 1;
+   */
+  hit: boolean;
+
+  /**
+   * @generated from field: bool exact_match = 2;
+   */
+  exactMatch: boolean;
+
+  /**
+   * @generated from field: string matched_key = 3;
+   */
+  matchedKey: string;
+
+  /**
+   * @generated from field: string download_url = 4;
+   */
+  downloadUrl: string;
+
+  /**
+   * @generated from field: uint64 size_bytes = 5;
+   */
+  sizeBytes: bigint;
+};
+
+/**
+ * Describes the message umbra.runner.v1.ResolveCacheResponse.
+ * Use `create(ResolveCacheResponseSchema)` to create a new message.
+ */
+export const ResolveCacheResponseSchema: GenMessage<ResolveCacheResponse> = /*@__PURE__*/
+  messageDesc(file_runner, 22);
+
+/**
+ * @generated from message umbra.runner.v1.CreateCacheUploadRequest
+ */
+export type CreateCacheUploadRequest = Message<"umbra.runner.v1.CreateCacheUploadRequest"> & {
+  /**
+   * @generated from field: string job_id = 1;
+   */
+  jobId: string;
+
+  /**
+   * @generated from field: uint32 attempt = 2;
+   */
+  attempt: number;
+
+  /**
+   * @generated from field: string key = 3;
+   */
+  key: string;
+
+  /**
+   * @generated from field: uint64 size_bytes = 4;
+   */
+  sizeBytes: bigint;
+};
+
+/**
+ * Describes the message umbra.runner.v1.CreateCacheUploadRequest.
+ * Use `create(CreateCacheUploadRequestSchema)` to create a new message.
+ */
+export const CreateCacheUploadRequestSchema: GenMessage<CreateCacheUploadRequest> = /*@__PURE__*/
+  messageDesc(file_runner, 23);
+
+/**
+ * @generated from message umbra.runner.v1.CreateCacheUploadResponse
+ */
+export type CreateCacheUploadResponse = Message<"umbra.runner.v1.CreateCacheUploadResponse"> & {
+  /**
+   * @generated from field: string cache_id = 1;
+   */
+  cacheId: string;
+
+  /**
+   * @generated from field: string upload_url = 2;
+   */
+  uploadUrl: string;
+
+  /**
+   * @generated from field: string object_key = 3;
+   */
+  objectKey: string;
+
+  /**
+   * @generated from field: bool skip_already_exists = 4;
+   */
+  skipAlreadyExists: boolean;
+};
+
+/**
+ * Describes the message umbra.runner.v1.CreateCacheUploadResponse.
+ * Use `create(CreateCacheUploadResponseSchema)` to create a new message.
+ */
+export const CreateCacheUploadResponseSchema: GenMessage<CreateCacheUploadResponse> = /*@__PURE__*/
+  messageDesc(file_runner, 24);
+
+/**
+ * @generated from message umbra.runner.v1.CommitCacheUploadRequest
+ */
+export type CommitCacheUploadRequest = Message<"umbra.runner.v1.CommitCacheUploadRequest"> & {
+  /**
+   * @generated from field: string job_id = 1;
+   */
+  jobId: string;
+
+  /**
+   * @generated from field: uint32 attempt = 2;
+   */
+  attempt: number;
+
+  /**
+   * @generated from field: string cache_id = 3;
+   */
+  cacheId: string;
+
+  /**
+   * @generated from field: uint64 size_bytes = 4;
+   */
+  sizeBytes: bigint;
+};
+
+/**
+ * Describes the message umbra.runner.v1.CommitCacheUploadRequest.
+ * Use `create(CommitCacheUploadRequestSchema)` to create a new message.
+ */
+export const CommitCacheUploadRequestSchema: GenMessage<CommitCacheUploadRequest> = /*@__PURE__*/
+  messageDesc(file_runner, 25);
+
+/**
+ * @generated from message umbra.runner.v1.CommitCacheUploadResponse
+ */
+export type CommitCacheUploadResponse = Message<"umbra.runner.v1.CommitCacheUploadResponse"> & {
+  /**
+   * @generated from field: bool committed = 1;
+   */
+  committed: boolean;
+};
+
+/**
+ * Describes the message umbra.runner.v1.CommitCacheUploadResponse.
+ * Use `create(CommitCacheUploadResponseSchema)` to create a new message.
+ */
+export const CommitCacheUploadResponseSchema: GenMessage<CommitCacheUploadResponse> = /*@__PURE__*/
+  messageDesc(file_runner, 26);
 
 /**
  * @generated from enum umbra.runner.v1.Provider
@@ -765,6 +1063,37 @@ export const JobOutcomeSchema: GenEnum<JobOutcome> = /*@__PURE__*/
   enumDesc(file_runner, 4);
 
 /**
+ * @generated from enum umbra.runner.v1.StepCondition
+ */
+export enum StepCondition {
+  /**
+   * @generated from enum value: STEP_CONDITION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: STEP_CONDITION_ON_SUCCESS = 1;
+   */
+  ON_SUCCESS = 1,
+
+  /**
+   * @generated from enum value: STEP_CONDITION_ON_FAILURE = 2;
+   */
+  ON_FAILURE = 2,
+
+  /**
+   * @generated from enum value: STEP_CONDITION_ALWAYS = 3;
+   */
+  ALWAYS = 3,
+}
+
+/**
+ * Describes the enum umbra.runner.v1.StepCondition.
+ */
+export const StepConditionSchema: GenEnum<StepCondition> = /*@__PURE__*/
+  enumDesc(file_runner, 5);
+
+/**
  * @generated from service umbra.runner.v1.RunnerService
  */
 export const RunnerService: GenService<{
@@ -823,6 +1152,30 @@ export const RunnerService: GenService<{
     methodKind: "unary";
     input: typeof ReportOfflineRequestSchema;
     output: typeof ReportOfflineResponseSchema;
+  },
+  /**
+   * @generated from rpc umbra.runner.v1.RunnerService.ResolveCache
+   */
+  resolveCache: {
+    methodKind: "unary";
+    input: typeof ResolveCacheRequestSchema;
+    output: typeof ResolveCacheResponseSchema;
+  },
+  /**
+   * @generated from rpc umbra.runner.v1.RunnerService.CreateCacheUpload
+   */
+  createCacheUpload: {
+    methodKind: "unary";
+    input: typeof CreateCacheUploadRequestSchema;
+    output: typeof CreateCacheUploadResponseSchema;
+  },
+  /**
+   * @generated from rpc umbra.runner.v1.RunnerService.CommitCacheUpload
+   */
+  commitCacheUpload: {
+    methodKind: "unary";
+    input: typeof CommitCacheUploadRequestSchema;
+    output: typeof CommitCacheUploadResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_runner, 0);

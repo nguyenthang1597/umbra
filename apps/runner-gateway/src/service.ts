@@ -10,7 +10,9 @@ import {
 import {
   authenticateRunner,
   claimJob,
+  commitWorkspaceCacheUpload,
   createArtifactRecord,
+  createWorkspaceCacheUpload,
   type Database,
   finishJob,
   type IsolationTier as DbIsolationTier,
@@ -19,10 +21,12 @@ import {
   type Keyring,
   LEASE_SECONDS,
   loadJobPayload,
+  loadUpstreamArtifacts,
   markRunnerOffline,
   recordAttemptLogUri,
   registerRunner,
   renewLease,
+  resolveWorkspaceCache,
   type RunnerProvider as DbProvider,
   type Scm,
   touchRunnerHeartbeat,
@@ -34,18 +38,25 @@ import {
   AppendLogResponseSchema,
   BuildCacheConfigSchema,
   ClaimJobResponseSchema,
+  CommitCacheUploadResponseSchema,
   CreateArtifactUploadResponseSchema,
+  CreateCacheUploadResponseSchema,
   HeartbeatResponseSchema,
+  InputArtifactSchema,
   IsolationTier,
   JobAssignmentSchema,
+  JobCacheSchema,
   JobOutcome,
+  JobServiceSchema,
   JobStepSchema,
   LeaseAction,
   Provider,
   RegisterRunnerResponseSchema,
   ReportJobResultResponseSchema,
   ReportOfflineResponseSchema,
+  ResolveCacheResponseSchema,
   type RunnerService,
+  StepCondition,
   TrustLevel,
 } from "@libs/proto";
 import {
@@ -147,6 +158,18 @@ const mapLeaseSignal = (signal: "continue" | "cancel" | "abort") => {
   return LeaseAction.ABORT;
 };
 
+const mapStepCondition = (
+  when?: "on_success" | "on_failure" | "always",
+): StepCondition => {
+  if (when === "on_failure") {
+    return StepCondition.ON_FAILURE;
+  }
+  if (when === "always") {
+    return StepCondition.ALWAYS;
+  }
+  return StepCondition.ON_SUCCESS;
+};
+
 const extractBearerToken = (ctx: HandlerContext) => {
   const header = ctx.requestHeader.get("authorization");
   if (!header?.startsWith("Bearer ")) {
@@ -190,12 +213,21 @@ export const createRunnerService = (
     runnerId: string,
   ) => {
     const { job, pipeline } = claimed;
-    const payload = await loadJobPayload(db, {
-      job,
-      keyring,
-      pipeline,
-      scm,
-    });
+    const [payload, upstreamArtifacts] = await Promise.all([
+      loadJobPayload(db, {
+        job,
+        keyring,
+        pipeline,
+        scm,
+      }),
+      loadUpstreamArtifacts(db, {
+        downloadArtifacts: job.spec.downloadArtifacts,
+        jobId: job.id,
+        organizationId: pipeline.organizationId,
+        pipelineId: pipeline.id,
+      }),
+    ]);
+    const downloadTtl = Math.min(job.timeoutSeconds + 300, 7200);
     const cache = registry
       ? (() => {
           const { readRepositories, scopes, writeRepository } =
@@ -210,7 +242,7 @@ export const createRunnerService = (
           const token = mintRegistryToken(registry, {
             scopes,
             subject: `runner:${runnerId}`,
-            ttlSeconds: Math.min(job.timeoutSeconds + 300, 7200),
+            ttlSeconds: downloadTtl,
           });
           return create(BuildCacheConfigSchema, {
             readRepositories,
@@ -224,7 +256,24 @@ export const createRunnerService = (
       artifactPaths: job.spec.artifactPaths,
       attempt: job.attempt,
       cache,
+      caches: (job.spec.caches ?? []).map((entry) =>
+        create(JobCacheSchema, {
+          key: entry.key,
+          paths: entry.paths,
+          restoreKeys: entry.restoreKeys ?? [],
+        }),
+      ),
       commitSha: pipeline.commitSha,
+      inputArtifacts: upstreamArtifacts.map((artifact) =>
+        create(InputArtifactSchema, {
+          downloadUrl: store.presignGet(artifact.objectKey, {
+            expiresInSeconds: downloadTtl,
+          }),
+          jobName: artifact.jobName,
+          name: artifact.name,
+          sizeBytes: BigInt(artifact.sizeBytes),
+        }),
+      ),
       jobId: job.id,
       jobName: job.name,
       maxArtifactBytes: BigInt(payload.maxArtifactBytes),
@@ -235,8 +284,18 @@ export const createRunnerService = (
       repoUrl: payload.repoUrl,
       scmToken: payload.scmToken,
       secrets: payload.secrets,
+      services: (job.spec.services ?? []).map((svc) =>
+        create(JobServiceSchema, {
+          command: svc.command ?? [],
+          env: svc.env ?? {},
+          image: svc.image,
+          name: svc.name,
+          ports: svc.ports ?? [],
+        }),
+      ),
       steps: job.spec.steps.map((step) =>
         create(JobStepSchema, {
+          condition: mapStepCondition(step.when),
           env: step.env ?? {},
           image: step.image,
           name: step.name,
@@ -423,6 +482,121 @@ export const createRunnerService = (
         expiresAtUnix: BigInt(expiresAtUnix),
         objectKey: result.artifact.objectKey,
         uploadUrl,
+      });
+    },
+
+    async commitCacheUpload(req, ctx) {
+      const runner = await requireRunner(ctx);
+      if (
+        !isValidUuid(req.jobId) ||
+        !isValidUuid(req.cacheId) ||
+        req.attempt < 1
+      ) {
+        return create(CommitCacheUploadResponseSchema, { committed: false });
+      }
+      const sizeBytes =
+        req.sizeBytes > 0n && req.sizeBytes <= BigInt(Number.MAX_SAFE_INTEGER)
+          ? Number(req.sizeBytes)
+          : undefined;
+      const committed = await commitWorkspaceCacheUpload(
+        db,
+        { attempt: req.attempt, jobId: req.jobId, runnerId: runner.id },
+        { cacheId: req.cacheId, sizeBytes },
+      );
+      return create(CommitCacheUploadResponseSchema, { committed });
+    },
+
+    async createCacheUpload(req, ctx) {
+      const runner = await requireRunner(ctx);
+      if (!isValidUuid(req.jobId) || req.attempt < 1) {
+        throw new ConnectError(
+          "Invalid job_id or attempt",
+          Code.FailedPrecondition,
+        );
+      }
+      if (req.sizeBytes > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new ConnectError(
+          "Cache size exceeds supported maximum",
+          Code.InvalidArgument,
+        );
+      }
+
+      const result = await createWorkspaceCacheUpload(
+        db,
+        { attempt: req.attempt, jobId: req.jobId, runnerId: runner.id },
+        { key: req.key, sizeBytes: Number(req.sizeBytes) },
+      );
+      if (!result.ok) {
+        const codeMap = {
+          invalid_key: Code.InvalidArgument,
+          invalid_size: Code.InvalidArgument,
+          quota_exceeded: Code.ResourceExhausted,
+          stale_lease: Code.FailedPrecondition,
+        } as const;
+        throw new ConnectError(result.error, codeMap[result.reason]);
+      }
+      if (result.skipAlreadyExists) {
+        return create(CreateCacheUploadResponseSchema, {
+          cacheId: "",
+          objectKey: "",
+          skipAlreadyExists: true,
+          uploadUrl: "",
+        });
+      }
+
+      await store.ensureBucket();
+      const uploadUrl = store.presignPut(result.objectKey, {
+        contentType: "application/gzip",
+        expiresInSeconds: ARTIFACT_UPLOAD_TTL_SECONDS,
+      });
+      return create(CreateCacheUploadResponseSchema, {
+        cacheId: result.cacheId,
+        objectKey: result.objectKey,
+        skipAlreadyExists: false,
+        uploadUrl,
+      });
+    },
+
+    async resolveCache(req, ctx) {
+      const runner = await requireRunner(ctx);
+      if (!isValidUuid(req.jobId) || req.attempt < 1) {
+        throw new ConnectError(
+          "Invalid job_id or attempt",
+          Code.FailedPrecondition,
+        );
+      }
+      const result = await resolveWorkspaceCache(
+        db,
+        { attempt: req.attempt, jobId: req.jobId, runnerId: runner.id },
+        { key: req.key, restoreKeys: req.restoreKeys },
+      );
+      if (!result.ok) {
+        throw new ConnectError(
+          result.error,
+          result.reason === "invalid_key"
+            ? Code.InvalidArgument
+            : Code.FailedPrecondition,
+        );
+      }
+      if (!result.hit) {
+        return create(ResolveCacheResponseSchema, {
+          downloadUrl: "",
+          exactMatch: false,
+          hit: false,
+          matchedKey: "",
+          sizeBytes: 0n,
+        });
+      }
+
+      const downloadUrl = store.presignGet(result.objectKey, {
+        expiresInSeconds: ARTIFACT_UPLOAD_TTL_SECONDS,
+      });
+      return create(ResolveCacheResponseSchema, {
+        downloadUrl,
+        exactMatch: result.exactMatch,
+        hit: true,
+        matchedKey: result.matchedKey,
+        sizeBytes: BigInt(result.sizeBytes),
       });
     },
 

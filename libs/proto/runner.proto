@@ -39,6 +39,13 @@ enum JobOutcome {
   JOB_OUTCOME_INFRASTRUCTURE_FAILURE = 4;
 }
 
+enum StepCondition {
+  STEP_CONDITION_UNSPECIFIED = 0;
+  STEP_CONDITION_ON_SUCCESS = 1;
+  STEP_CONDITION_ON_FAILURE = 2;
+  STEP_CONDITION_ALWAYS = 3;
+}
+
 message HostInfo {
   uint32 cpu_cores = 1;
   uint64 memory_bytes = 2;
@@ -77,6 +84,28 @@ message JobStep {
   string run = 3;
   map<string, string> env = 4;
   string workdir = 5;
+  StepCondition condition = 6;
+}
+
+message JobService {
+  string name = 1;
+  string image = 2;
+  map<string, string> env = 3;
+  repeated string command = 4;
+  repeated uint32 ports = 5;
+}
+
+message InputArtifact {
+  string job_name = 1;
+  string name = 2;
+  string download_url = 3;
+  uint64 size_bytes = 4;
+}
+
+message JobCache {
+  string key = 1;
+  repeated string restore_keys = 2;
+  repeated string paths = 3;
 }
 
 message BuildCacheConfig {
@@ -104,6 +133,9 @@ message JobAssignment {
   uint64 max_log_bytes = 15;
   uint64 max_artifact_bytes = 16;
   optional BuildCacheConfig cache = 17;
+  repeated JobService services = 18;
+  repeated InputArtifact input_artifacts = 19;
+  repeated JobCache caches = 20;
 }
 
 message ClaimJobResponse {
@@ -168,6 +200,46 @@ message ReportOfflineResponse {
   bool ok = 1;
 }
 
+message ResolveCacheRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+  string key = 3;
+  repeated string restore_keys = 4;
+}
+
+message ResolveCacheResponse {
+  bool hit = 1;
+  bool exact_match = 2;
+  string matched_key = 3;
+  string download_url = 4;
+  uint64 size_bytes = 5;
+}
+
+message CreateCacheUploadRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+  string key = 3;
+  uint64 size_bytes = 4;
+}
+
+message CreateCacheUploadResponse {
+  string cache_id = 1;
+  string upload_url = 2;
+  string object_key = 3;
+  bool skip_already_exists = 4;
+}
+
+message CommitCacheUploadRequest {
+  string job_id = 1;
+  uint32 attempt = 2;
+  string cache_id = 3;
+  uint64 size_bytes = 4;
+}
+
+message CommitCacheUploadResponse {
+  bool committed = 1;
+}
+
 service RunnerService {
   rpc RegisterRunner(RegisterRunnerRequest) returns (RegisterRunnerResponse);
   rpc ClaimJob(ClaimJobRequest) returns (ClaimJobResponse);
@@ -176,4 +248,7 @@ service RunnerService {
   rpc CreateArtifactUpload(CreateArtifactUploadRequest) returns (CreateArtifactUploadResponse);
   rpc ReportJobResult(ReportJobResultRequest) returns (ReportJobResultResponse);
   rpc ReportOffline(ReportOfflineRequest) returns (ReportOfflineResponse);
+  rpc ResolveCache(ResolveCacheRequest) returns (ResolveCacheResponse);
+  rpc CreateCacheUpload(CreateCacheUploadRequest) returns (CreateCacheUploadResponse);
+  rpc CommitCacheUpload(CommitCacheUploadRequest) returns (CommitCacheUploadResponse);
 }

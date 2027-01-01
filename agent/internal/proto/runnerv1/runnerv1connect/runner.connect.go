@@ -51,6 +51,15 @@ const (
 	// RunnerServiceReportOfflineProcedure is the fully-qualified name of the RunnerService's
 	// ReportOffline RPC.
 	RunnerServiceReportOfflineProcedure = "/umbra.runner.v1.RunnerService/ReportOffline"
+	// RunnerServiceResolveCacheProcedure is the fully-qualified name of the RunnerService's
+	// ResolveCache RPC.
+	RunnerServiceResolveCacheProcedure = "/umbra.runner.v1.RunnerService/ResolveCache"
+	// RunnerServiceCreateCacheUploadProcedure is the fully-qualified name of the RunnerService's
+	// CreateCacheUpload RPC.
+	RunnerServiceCreateCacheUploadProcedure = "/umbra.runner.v1.RunnerService/CreateCacheUpload"
+	// RunnerServiceCommitCacheUploadProcedure is the fully-qualified name of the RunnerService's
+	// CommitCacheUpload RPC.
+	RunnerServiceCommitCacheUploadProcedure = "/umbra.runner.v1.RunnerService/CommitCacheUpload"
 )
 
 // RunnerServiceClient is a client for the umbra.runner.v1.RunnerService service.
@@ -62,6 +71,9 @@ type RunnerServiceClient interface {
 	CreateArtifactUpload(context.Context, *connect.Request[runnerv1.CreateArtifactUploadRequest]) (*connect.Response[runnerv1.CreateArtifactUploadResponse], error)
 	ReportJobResult(context.Context, *connect.Request[runnerv1.ReportJobResultRequest]) (*connect.Response[runnerv1.ReportJobResultResponse], error)
 	ReportOffline(context.Context, *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error)
+	ResolveCache(context.Context, *connect.Request[runnerv1.ResolveCacheRequest]) (*connect.Response[runnerv1.ResolveCacheResponse], error)
+	CreateCacheUpload(context.Context, *connect.Request[runnerv1.CreateCacheUploadRequest]) (*connect.Response[runnerv1.CreateCacheUploadResponse], error)
+	CommitCacheUpload(context.Context, *connect.Request[runnerv1.CommitCacheUploadRequest]) (*connect.Response[runnerv1.CommitCacheUploadResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the umbra.runner.v1.RunnerService service. By
@@ -117,6 +129,24 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("ReportOffline")),
 			connect.WithClientOptions(opts...),
 		),
+		resolveCache: connect.NewClient[runnerv1.ResolveCacheRequest, runnerv1.ResolveCacheResponse](
+			httpClient,
+			baseURL+RunnerServiceResolveCacheProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ResolveCache")),
+			connect.WithClientOptions(opts...),
+		),
+		createCacheUpload: connect.NewClient[runnerv1.CreateCacheUploadRequest, runnerv1.CreateCacheUploadResponse](
+			httpClient,
+			baseURL+RunnerServiceCreateCacheUploadProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("CreateCacheUpload")),
+			connect.WithClientOptions(opts...),
+		),
+		commitCacheUpload: connect.NewClient[runnerv1.CommitCacheUploadRequest, runnerv1.CommitCacheUploadResponse](
+			httpClient,
+			baseURL+RunnerServiceCommitCacheUploadProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("CommitCacheUpload")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -129,6 +159,9 @@ type runnerServiceClient struct {
 	createArtifactUpload *connect.Client[runnerv1.CreateArtifactUploadRequest, runnerv1.CreateArtifactUploadResponse]
 	reportJobResult      *connect.Client[runnerv1.ReportJobResultRequest, runnerv1.ReportJobResultResponse]
 	reportOffline        *connect.Client[runnerv1.ReportOfflineRequest, runnerv1.ReportOfflineResponse]
+	resolveCache         *connect.Client[runnerv1.ResolveCacheRequest, runnerv1.ResolveCacheResponse]
+	createCacheUpload    *connect.Client[runnerv1.CreateCacheUploadRequest, runnerv1.CreateCacheUploadResponse]
+	commitCacheUpload    *connect.Client[runnerv1.CommitCacheUploadRequest, runnerv1.CommitCacheUploadResponse]
 }
 
 // RegisterRunner calls umbra.runner.v1.RunnerService.RegisterRunner.
@@ -166,6 +199,21 @@ func (c *runnerServiceClient) ReportOffline(ctx context.Context, req *connect.Re
 	return c.reportOffline.CallUnary(ctx, req)
 }
 
+// ResolveCache calls umbra.runner.v1.RunnerService.ResolveCache.
+func (c *runnerServiceClient) ResolveCache(ctx context.Context, req *connect.Request[runnerv1.ResolveCacheRequest]) (*connect.Response[runnerv1.ResolveCacheResponse], error) {
+	return c.resolveCache.CallUnary(ctx, req)
+}
+
+// CreateCacheUpload calls umbra.runner.v1.RunnerService.CreateCacheUpload.
+func (c *runnerServiceClient) CreateCacheUpload(ctx context.Context, req *connect.Request[runnerv1.CreateCacheUploadRequest]) (*connect.Response[runnerv1.CreateCacheUploadResponse], error) {
+	return c.createCacheUpload.CallUnary(ctx, req)
+}
+
+// CommitCacheUpload calls umbra.runner.v1.RunnerService.CommitCacheUpload.
+func (c *runnerServiceClient) CommitCacheUpload(ctx context.Context, req *connect.Request[runnerv1.CommitCacheUploadRequest]) (*connect.Response[runnerv1.CommitCacheUploadResponse], error) {
+	return c.commitCacheUpload.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the umbra.runner.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	RegisterRunner(context.Context, *connect.Request[runnerv1.RegisterRunnerRequest]) (*connect.Response[runnerv1.RegisterRunnerResponse], error)
@@ -175,6 +223,9 @@ type RunnerServiceHandler interface {
 	CreateArtifactUpload(context.Context, *connect.Request[runnerv1.CreateArtifactUploadRequest]) (*connect.Response[runnerv1.CreateArtifactUploadResponse], error)
 	ReportJobResult(context.Context, *connect.Request[runnerv1.ReportJobResultRequest]) (*connect.Response[runnerv1.ReportJobResultResponse], error)
 	ReportOffline(context.Context, *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error)
+	ResolveCache(context.Context, *connect.Request[runnerv1.ResolveCacheRequest]) (*connect.Response[runnerv1.ResolveCacheResponse], error)
+	CreateCacheUpload(context.Context, *connect.Request[runnerv1.CreateCacheUploadRequest]) (*connect.Response[runnerv1.CreateCacheUploadResponse], error)
+	CommitCacheUpload(context.Context, *connect.Request[runnerv1.CommitCacheUploadRequest]) (*connect.Response[runnerv1.CommitCacheUploadResponse], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -226,6 +277,24 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("ReportOffline")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceResolveCacheHandler := connect.NewUnaryHandler(
+		RunnerServiceResolveCacheProcedure,
+		svc.ResolveCache,
+		connect.WithSchema(runnerServiceMethods.ByName("ResolveCache")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceCreateCacheUploadHandler := connect.NewUnaryHandler(
+		RunnerServiceCreateCacheUploadProcedure,
+		svc.CreateCacheUpload,
+		connect.WithSchema(runnerServiceMethods.ByName("CreateCacheUpload")),
+		connect.WithHandlerOptions(opts...),
+	)
+	runnerServiceCommitCacheUploadHandler := connect.NewUnaryHandler(
+		RunnerServiceCommitCacheUploadProcedure,
+		svc.CommitCacheUpload,
+		connect.WithSchema(runnerServiceMethods.ByName("CommitCacheUpload")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/umbra.runner.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceRegisterRunnerProcedure:
@@ -242,6 +311,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceReportJobResultHandler.ServeHTTP(w, r)
 		case RunnerServiceReportOfflineProcedure:
 			runnerServiceReportOfflineHandler.ServeHTTP(w, r)
+		case RunnerServiceResolveCacheProcedure:
+			runnerServiceResolveCacheHandler.ServeHTTP(w, r)
+		case RunnerServiceCreateCacheUploadProcedure:
+			runnerServiceCreateCacheUploadHandler.ServeHTTP(w, r)
+		case RunnerServiceCommitCacheUploadProcedure:
+			runnerServiceCommitCacheUploadHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -277,4 +352,16 @@ func (UnimplementedRunnerServiceHandler) ReportJobResult(context.Context, *conne
 
 func (UnimplementedRunnerServiceHandler) ReportOffline(context.Context, *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("umbra.runner.v1.RunnerService.ReportOffline is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ResolveCache(context.Context, *connect.Request[runnerv1.ResolveCacheRequest]) (*connect.Response[runnerv1.ResolveCacheResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("umbra.runner.v1.RunnerService.ResolveCache is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) CreateCacheUpload(context.Context, *connect.Request[runnerv1.CreateCacheUploadRequest]) (*connect.Response[runnerv1.CreateCacheUploadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("umbra.runner.v1.RunnerService.CreateCacheUpload is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) CommitCacheUpload(context.Context, *connect.Request[runnerv1.CommitCacheUploadRequest]) (*connect.Response[runnerv1.CommitCacheUploadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("umbra.runner.v1.RunnerService.CommitCacheUpload is not implemented"))
 }

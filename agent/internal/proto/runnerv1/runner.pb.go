@@ -281,6 +281,58 @@ func (JobOutcome) EnumDescriptor() ([]byte, []int) {
 	return file_runner_proto_rawDescGZIP(), []int{4}
 }
 
+type StepCondition int32
+
+const (
+	StepCondition_STEP_CONDITION_UNSPECIFIED StepCondition = 0
+	StepCondition_STEP_CONDITION_ON_SUCCESS  StepCondition = 1
+	StepCondition_STEP_CONDITION_ON_FAILURE  StepCondition = 2
+	StepCondition_STEP_CONDITION_ALWAYS      StepCondition = 3
+)
+
+// Enum value maps for StepCondition.
+var (
+	StepCondition_name = map[int32]string{
+		0: "STEP_CONDITION_UNSPECIFIED",
+		1: "STEP_CONDITION_ON_SUCCESS",
+		2: "STEP_CONDITION_ON_FAILURE",
+		3: "STEP_CONDITION_ALWAYS",
+	}
+	StepCondition_value = map[string]int32{
+		"STEP_CONDITION_UNSPECIFIED": 0,
+		"STEP_CONDITION_ON_SUCCESS":  1,
+		"STEP_CONDITION_ON_FAILURE":  2,
+		"STEP_CONDITION_ALWAYS":      3,
+	}
+)
+
+func (x StepCondition) Enum() *StepCondition {
+	p := new(StepCondition)
+	*p = x
+	return p
+}
+
+func (x StepCondition) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StepCondition) Descriptor() protoreflect.EnumDescriptor {
+	return file_runner_proto_enumTypes[5].Descriptor()
+}
+
+func (StepCondition) Type() protoreflect.EnumType {
+	return &file_runner_proto_enumTypes[5]
+}
+
+func (x StepCondition) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StepCondition.Descriptor instead.
+func (StepCondition) EnumDescriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{5}
+}
+
 type HostInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CpuCores      uint32                 `protobuf:"varint,1,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`
@@ -592,6 +644,7 @@ type JobStep struct {
 	Run           string                 `protobuf:"bytes,3,opt,name=run,proto3" json:"run,omitempty"`
 	Env           map[string]string      `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Workdir       string                 `protobuf:"bytes,5,opt,name=workdir,proto3" json:"workdir,omitempty"`
+	Condition     StepCondition          `protobuf:"varint,6,opt,name=condition,proto3,enum=umbra.runner.v1.StepCondition" json:"condition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -661,6 +714,217 @@ func (x *JobStep) GetWorkdir() string {
 	return ""
 }
 
+func (x *JobStep) GetCondition() StepCondition {
+	if x != nil {
+		return x.Condition
+	}
+	return StepCondition_STEP_CONDITION_UNSPECIFIED
+}
+
+type JobService struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Image         string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
+	Env           map[string]string      `protobuf:"bytes,3,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Command       []string               `protobuf:"bytes,4,rep,name=command,proto3" json:"command,omitempty"`
+	Ports         []uint32               `protobuf:"varint,5,rep,packed,name=ports,proto3" json:"ports,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobService) Reset() {
+	*x = JobService{}
+	mi := &file_runner_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobService) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobService) ProtoMessage() {}
+
+func (x *JobService) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobService.ProtoReflect.Descriptor instead.
+func (*JobService) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *JobService) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *JobService) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
+func (x *JobService) GetEnv() map[string]string {
+	if x != nil {
+		return x.Env
+	}
+	return nil
+}
+
+func (x *JobService) GetCommand() []string {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *JobService) GetPorts() []uint32 {
+	if x != nil {
+		return x.Ports
+	}
+	return nil
+}
+
+type InputArtifact struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobName       string                 `protobuf:"bytes,1,opt,name=job_name,json=jobName,proto3" json:"job_name,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	DownloadUrl   string                 `protobuf:"bytes,3,opt,name=download_url,json=downloadUrl,proto3" json:"download_url,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InputArtifact) Reset() {
+	*x = InputArtifact{}
+	mi := &file_runner_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InputArtifact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InputArtifact) ProtoMessage() {}
+
+func (x *InputArtifact) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InputArtifact.ProtoReflect.Descriptor instead.
+func (*InputArtifact) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *InputArtifact) GetJobName() string {
+	if x != nil {
+		return x.JobName
+	}
+	return ""
+}
+
+func (x *InputArtifact) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *InputArtifact) GetDownloadUrl() string {
+	if x != nil {
+		return x.DownloadUrl
+	}
+	return ""
+}
+
+func (x *InputArtifact) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type JobCache struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	RestoreKeys   []string               `protobuf:"bytes,2,rep,name=restore_keys,json=restoreKeys,proto3" json:"restore_keys,omitempty"`
+	Paths         []string               `protobuf:"bytes,3,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobCache) Reset() {
+	*x = JobCache{}
+	mi := &file_runner_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobCache) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobCache) ProtoMessage() {}
+
+func (x *JobCache) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobCache.ProtoReflect.Descriptor instead.
+func (*JobCache) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *JobCache) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *JobCache) GetRestoreKeys() []string {
+	if x != nil {
+		return x.RestoreKeys
+	}
+	return nil
+}
+
+func (x *JobCache) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
 type BuildCacheConfig struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	RegistryUrl      string                 `protobuf:"bytes,1,opt,name=registry_url,json=registryUrl,proto3" json:"registry_url,omitempty"`
@@ -673,7 +937,7 @@ type BuildCacheConfig struct {
 
 func (x *BuildCacheConfig) Reset() {
 	*x = BuildCacheConfig{}
-	mi := &file_runner_proto_msgTypes[5]
+	mi := &file_runner_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -685,7 +949,7 @@ func (x *BuildCacheConfig) String() string {
 func (*BuildCacheConfig) ProtoMessage() {}
 
 func (x *BuildCacheConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[5]
+	mi := &file_runner_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -698,7 +962,7 @@ func (x *BuildCacheConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildCacheConfig.ProtoReflect.Descriptor instead.
 func (*BuildCacheConfig) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{5}
+	return file_runner_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BuildCacheConfig) GetRegistryUrl() string {
@@ -748,13 +1012,16 @@ type JobAssignment struct {
 	MaxLogBytes      uint64                 `protobuf:"varint,15,opt,name=max_log_bytes,json=maxLogBytes,proto3" json:"max_log_bytes,omitempty"`
 	MaxArtifactBytes uint64                 `protobuf:"varint,16,opt,name=max_artifact_bytes,json=maxArtifactBytes,proto3" json:"max_artifact_bytes,omitempty"`
 	Cache            *BuildCacheConfig      `protobuf:"bytes,17,opt,name=cache,proto3,oneof" json:"cache,omitempty"`
+	Services         []*JobService          `protobuf:"bytes,18,rep,name=services,proto3" json:"services,omitempty"`
+	InputArtifacts   []*InputArtifact       `protobuf:"bytes,19,rep,name=input_artifacts,json=inputArtifacts,proto3" json:"input_artifacts,omitempty"`
+	Caches           []*JobCache            `protobuf:"bytes,20,rep,name=caches,proto3" json:"caches,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *JobAssignment) Reset() {
 	*x = JobAssignment{}
-	mi := &file_runner_proto_msgTypes[6]
+	mi := &file_runner_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -766,7 +1033,7 @@ func (x *JobAssignment) String() string {
 func (*JobAssignment) ProtoMessage() {}
 
 func (x *JobAssignment) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[6]
+	mi := &file_runner_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -779,7 +1046,7 @@ func (x *JobAssignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobAssignment.ProtoReflect.Descriptor instead.
 func (*JobAssignment) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{6}
+	return file_runner_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *JobAssignment) GetJobId() string {
@@ -901,6 +1168,27 @@ func (x *JobAssignment) GetCache() *BuildCacheConfig {
 	return nil
 }
 
+func (x *JobAssignment) GetServices() []*JobService {
+	if x != nil {
+		return x.Services
+	}
+	return nil
+}
+
+func (x *JobAssignment) GetInputArtifacts() []*InputArtifact {
+	if x != nil {
+		return x.InputArtifacts
+	}
+	return nil
+}
+
+func (x *JobAssignment) GetCaches() []*JobCache {
+	if x != nil {
+		return x.Caches
+	}
+	return nil
+}
+
 type ClaimJobResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Job           *JobAssignment         `protobuf:"bytes,1,opt,name=job,proto3,oneof" json:"job,omitempty"`
@@ -910,7 +1198,7 @@ type ClaimJobResponse struct {
 
 func (x *ClaimJobResponse) Reset() {
 	*x = ClaimJobResponse{}
-	mi := &file_runner_proto_msgTypes[7]
+	mi := &file_runner_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -922,7 +1210,7 @@ func (x *ClaimJobResponse) String() string {
 func (*ClaimJobResponse) ProtoMessage() {}
 
 func (x *ClaimJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[7]
+	mi := &file_runner_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -935,7 +1223,7 @@ func (x *ClaimJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimJobResponse.ProtoReflect.Descriptor instead.
 func (*ClaimJobResponse) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{7}
+	return file_runner_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ClaimJobResponse) GetJob() *JobAssignment {
@@ -955,7 +1243,7 @@ type HeartbeatRequest struct {
 
 func (x *HeartbeatRequest) Reset() {
 	*x = HeartbeatRequest{}
-	mi := &file_runner_proto_msgTypes[8]
+	mi := &file_runner_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -967,7 +1255,7 @@ func (x *HeartbeatRequest) String() string {
 func (*HeartbeatRequest) ProtoMessage() {}
 
 func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[8]
+	mi := &file_runner_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -980,7 +1268,7 @@ func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatRequest.ProtoReflect.Descriptor instead.
 func (*HeartbeatRequest) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{8}
+	return file_runner_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *HeartbeatRequest) GetJobId() string {
@@ -1007,7 +1295,7 @@ type HeartbeatResponse struct {
 
 func (x *HeartbeatResponse) Reset() {
 	*x = HeartbeatResponse{}
-	mi := &file_runner_proto_msgTypes[9]
+	mi := &file_runner_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1019,7 +1307,7 @@ func (x *HeartbeatResponse) String() string {
 func (*HeartbeatResponse) ProtoMessage() {}
 
 func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[9]
+	mi := &file_runner_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1032,7 +1320,7 @@ func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatResponse.ProtoReflect.Descriptor instead.
 func (*HeartbeatResponse) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{9}
+	return file_runner_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *HeartbeatResponse) GetAction() LeaseAction {
@@ -1063,7 +1351,7 @@ type AppendLogRequest struct {
 
 func (x *AppendLogRequest) Reset() {
 	*x = AppendLogRequest{}
-	mi := &file_runner_proto_msgTypes[10]
+	mi := &file_runner_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1075,7 +1363,7 @@ func (x *AppendLogRequest) String() string {
 func (*AppendLogRequest) ProtoMessage() {}
 
 func (x *AppendLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[10]
+	mi := &file_runner_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1088,7 +1376,7 @@ func (x *AppendLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendLogRequest.ProtoReflect.Descriptor instead.
 func (*AppendLogRequest) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{10}
+	return file_runner_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AppendLogRequest) GetJobId() string {
@@ -1144,7 +1432,7 @@ type AppendLogResponse struct {
 
 func (x *AppendLogResponse) Reset() {
 	*x = AppendLogResponse{}
-	mi := &file_runner_proto_msgTypes[11]
+	mi := &file_runner_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1156,7 +1444,7 @@ func (x *AppendLogResponse) String() string {
 func (*AppendLogResponse) ProtoMessage() {}
 
 func (x *AppendLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[11]
+	mi := &file_runner_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1169,7 +1457,7 @@ func (x *AppendLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendLogResponse.ProtoReflect.Descriptor instead.
 func (*AppendLogResponse) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{11}
+	return file_runner_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AppendLogResponse) GetAction() LeaseAction {
@@ -1206,7 +1494,7 @@ type CreateArtifactUploadRequest struct {
 
 func (x *CreateArtifactUploadRequest) Reset() {
 	*x = CreateArtifactUploadRequest{}
-	mi := &file_runner_proto_msgTypes[12]
+	mi := &file_runner_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +1506,7 @@ func (x *CreateArtifactUploadRequest) String() string {
 func (*CreateArtifactUploadRequest) ProtoMessage() {}
 
 func (x *CreateArtifactUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[12]
+	mi := &file_runner_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +1519,7 @@ func (x *CreateArtifactUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateArtifactUploadRequest.ProtoReflect.Descriptor instead.
 func (*CreateArtifactUploadRequest) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{12}
+	return file_runner_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreateArtifactUploadRequest) GetJobId() string {
@@ -1281,7 +1569,7 @@ type CreateArtifactUploadResponse struct {
 
 func (x *CreateArtifactUploadResponse) Reset() {
 	*x = CreateArtifactUploadResponse{}
-	mi := &file_runner_proto_msgTypes[13]
+	mi := &file_runner_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1293,7 +1581,7 @@ func (x *CreateArtifactUploadResponse) String() string {
 func (*CreateArtifactUploadResponse) ProtoMessage() {}
 
 func (x *CreateArtifactUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[13]
+	mi := &file_runner_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1306,7 +1594,7 @@ func (x *CreateArtifactUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateArtifactUploadResponse.ProtoReflect.Descriptor instead.
 func (*CreateArtifactUploadResponse) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{13}
+	return file_runner_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreateArtifactUploadResponse) GetArtifactId() string {
@@ -1350,7 +1638,7 @@ type ReportJobResultRequest struct {
 
 func (x *ReportJobResultRequest) Reset() {
 	*x = ReportJobResultRequest{}
-	mi := &file_runner_proto_msgTypes[14]
+	mi := &file_runner_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1362,7 +1650,7 @@ func (x *ReportJobResultRequest) String() string {
 func (*ReportJobResultRequest) ProtoMessage() {}
 
 func (x *ReportJobResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[14]
+	mi := &file_runner_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1375,7 +1663,7 @@ func (x *ReportJobResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportJobResultRequest.ProtoReflect.Descriptor instead.
 func (*ReportJobResultRequest) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{14}
+	return file_runner_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReportJobResultRequest) GetJobId() string {
@@ -1422,7 +1710,7 @@ type ReportJobResultResponse struct {
 
 func (x *ReportJobResultResponse) Reset() {
 	*x = ReportJobResultResponse{}
-	mi := &file_runner_proto_msgTypes[15]
+	mi := &file_runner_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1434,7 +1722,7 @@ func (x *ReportJobResultResponse) String() string {
 func (*ReportJobResultResponse) ProtoMessage() {}
 
 func (x *ReportJobResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[15]
+	mi := &file_runner_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1447,7 +1735,7 @@ func (x *ReportJobResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportJobResultResponse.ProtoReflect.Descriptor instead.
 func (*ReportJobResultResponse) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{15}
+	return file_runner_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ReportJobResultResponse) GetAccepted() bool {
@@ -1465,7 +1753,7 @@ type ReportOfflineRequest struct {
 
 func (x *ReportOfflineRequest) Reset() {
 	*x = ReportOfflineRequest{}
-	mi := &file_runner_proto_msgTypes[16]
+	mi := &file_runner_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1477,7 +1765,7 @@ func (x *ReportOfflineRequest) String() string {
 func (*ReportOfflineRequest) ProtoMessage() {}
 
 func (x *ReportOfflineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[16]
+	mi := &file_runner_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1490,7 +1778,7 @@ func (x *ReportOfflineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportOfflineRequest.ProtoReflect.Descriptor instead.
 func (*ReportOfflineRequest) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{16}
+	return file_runner_proto_rawDescGZIP(), []int{19}
 }
 
 type ReportOfflineResponse struct {
@@ -1502,7 +1790,7 @@ type ReportOfflineResponse struct {
 
 func (x *ReportOfflineResponse) Reset() {
 	*x = ReportOfflineResponse{}
-	mi := &file_runner_proto_msgTypes[17]
+	mi := &file_runner_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1514,7 +1802,7 @@ func (x *ReportOfflineResponse) String() string {
 func (*ReportOfflineResponse) ProtoMessage() {}
 
 func (x *ReportOfflineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runner_proto_msgTypes[17]
+	mi := &file_runner_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1527,12 +1815,404 @@ func (x *ReportOfflineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportOfflineResponse.ProtoReflect.Descriptor instead.
 func (*ReportOfflineResponse) Descriptor() ([]byte, []int) {
-	return file_runner_proto_rawDescGZIP(), []int{17}
+	return file_runner_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ReportOfflineResponse) GetOk() bool {
 	if x != nil {
 		return x.Ok
+	}
+	return false
+}
+
+type ResolveCacheRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Attempt       uint32                 `protobuf:"varint,2,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Key           string                 `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	RestoreKeys   []string               `protobuf:"bytes,4,rep,name=restore_keys,json=restoreKeys,proto3" json:"restore_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveCacheRequest) Reset() {
+	*x = ResolveCacheRequest{}
+	mi := &file_runner_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCacheRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCacheRequest) ProtoMessage() {}
+
+func (x *ResolveCacheRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCacheRequest.ProtoReflect.Descriptor instead.
+func (*ResolveCacheRequest) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ResolveCacheRequest) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *ResolveCacheRequest) GetAttempt() uint32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *ResolveCacheRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *ResolveCacheRequest) GetRestoreKeys() []string {
+	if x != nil {
+		return x.RestoreKeys
+	}
+	return nil
+}
+
+type ResolveCacheResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hit           bool                   `protobuf:"varint,1,opt,name=hit,proto3" json:"hit,omitempty"`
+	ExactMatch    bool                   `protobuf:"varint,2,opt,name=exact_match,json=exactMatch,proto3" json:"exact_match,omitempty"`
+	MatchedKey    string                 `protobuf:"bytes,3,opt,name=matched_key,json=matchedKey,proto3" json:"matched_key,omitempty"`
+	DownloadUrl   string                 `protobuf:"bytes,4,opt,name=download_url,json=downloadUrl,proto3" json:"download_url,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveCacheResponse) Reset() {
+	*x = ResolveCacheResponse{}
+	mi := &file_runner_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCacheResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCacheResponse) ProtoMessage() {}
+
+func (x *ResolveCacheResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCacheResponse.ProtoReflect.Descriptor instead.
+func (*ResolveCacheResponse) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ResolveCacheResponse) GetHit() bool {
+	if x != nil {
+		return x.Hit
+	}
+	return false
+}
+
+func (x *ResolveCacheResponse) GetExactMatch() bool {
+	if x != nil {
+		return x.ExactMatch
+	}
+	return false
+}
+
+func (x *ResolveCacheResponse) GetMatchedKey() string {
+	if x != nil {
+		return x.MatchedKey
+	}
+	return ""
+}
+
+func (x *ResolveCacheResponse) GetDownloadUrl() string {
+	if x != nil {
+		return x.DownloadUrl
+	}
+	return ""
+}
+
+func (x *ResolveCacheResponse) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type CreateCacheUploadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Attempt       uint32                 `protobuf:"varint,2,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Key           string                 `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCacheUploadRequest) Reset() {
+	*x = CreateCacheUploadRequest{}
+	mi := &file_runner_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCacheUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCacheUploadRequest) ProtoMessage() {}
+
+func (x *CreateCacheUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCacheUploadRequest.ProtoReflect.Descriptor instead.
+func (*CreateCacheUploadRequest) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CreateCacheUploadRequest) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *CreateCacheUploadRequest) GetAttempt() uint32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *CreateCacheUploadRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *CreateCacheUploadRequest) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type CreateCacheUploadResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	CacheId           string                 `protobuf:"bytes,1,opt,name=cache_id,json=cacheId,proto3" json:"cache_id,omitempty"`
+	UploadUrl         string                 `protobuf:"bytes,2,opt,name=upload_url,json=uploadUrl,proto3" json:"upload_url,omitempty"`
+	ObjectKey         string                 `protobuf:"bytes,3,opt,name=object_key,json=objectKey,proto3" json:"object_key,omitempty"`
+	SkipAlreadyExists bool                   `protobuf:"varint,4,opt,name=skip_already_exists,json=skipAlreadyExists,proto3" json:"skip_already_exists,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *CreateCacheUploadResponse) Reset() {
+	*x = CreateCacheUploadResponse{}
+	mi := &file_runner_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCacheUploadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCacheUploadResponse) ProtoMessage() {}
+
+func (x *CreateCacheUploadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCacheUploadResponse.ProtoReflect.Descriptor instead.
+func (*CreateCacheUploadResponse) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *CreateCacheUploadResponse) GetCacheId() string {
+	if x != nil {
+		return x.CacheId
+	}
+	return ""
+}
+
+func (x *CreateCacheUploadResponse) GetUploadUrl() string {
+	if x != nil {
+		return x.UploadUrl
+	}
+	return ""
+}
+
+func (x *CreateCacheUploadResponse) GetObjectKey() string {
+	if x != nil {
+		return x.ObjectKey
+	}
+	return ""
+}
+
+func (x *CreateCacheUploadResponse) GetSkipAlreadyExists() bool {
+	if x != nil {
+		return x.SkipAlreadyExists
+	}
+	return false
+}
+
+type CommitCacheUploadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Attempt       uint32                 `protobuf:"varint,2,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	CacheId       string                 `protobuf:"bytes,3,opt,name=cache_id,json=cacheId,proto3" json:"cache_id,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitCacheUploadRequest) Reset() {
+	*x = CommitCacheUploadRequest{}
+	mi := &file_runner_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitCacheUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitCacheUploadRequest) ProtoMessage() {}
+
+func (x *CommitCacheUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitCacheUploadRequest.ProtoReflect.Descriptor instead.
+func (*CommitCacheUploadRequest) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *CommitCacheUploadRequest) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *CommitCacheUploadRequest) GetAttempt() uint32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *CommitCacheUploadRequest) GetCacheId() string {
+	if x != nil {
+		return x.CacheId
+	}
+	return ""
+}
+
+func (x *CommitCacheUploadRequest) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type CommitCacheUploadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Committed     bool                   `protobuf:"varint,1,opt,name=committed,proto3" json:"committed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommitCacheUploadResponse) Reset() {
+	*x = CommitCacheUploadResponse{}
+	mi := &file_runner_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommitCacheUploadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommitCacheUploadResponse) ProtoMessage() {}
+
+func (x *CommitCacheUploadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommitCacheUploadResponse.ProtoReflect.Descriptor instead.
+func (*CommitCacheUploadResponse) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *CommitCacheUploadResponse) GetCommitted() bool {
+	if x != nil {
+		return x.Committed
 	}
 	return false
 }
@@ -1566,21 +2246,42 @@ const file_runner_proto_rawDesc = "" +
 	"\x1aheartbeat_interval_seconds\x18\x04 \x01(\rR\x18heartbeatIntervalSeconds\x12#\n" +
 	"\rlease_seconds\x18\x05 \x01(\rR\fleaseSeconds\"4\n" +
 	"\x0fClaimJobRequest\x12!\n" +
-	"\fwait_seconds\x18\x01 \x01(\rR\vwaitSeconds\"\xcc\x01\n" +
+	"\fwait_seconds\x18\x01 \x01(\rR\vwaitSeconds\"\x8a\x02\n" +
 	"\aJobStep\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x10\n" +
 	"\x03run\x18\x03 \x01(\tR\x03run\x123\n" +
 	"\x03env\x18\x04 \x03(\v2!.umbra.runner.v1.JobStep.EnvEntryR\x03env\x12\x18\n" +
-	"\aworkdir\x18\x05 \x01(\tR\aworkdir\x1a6\n" +
+	"\aworkdir\x18\x05 \x01(\tR\aworkdir\x12<\n" +
+	"\tcondition\x18\x06 \x01(\x0e2\x1e.umbra.runner.v1.StepConditionR\tcondition\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa3\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd6\x01\n" +
+	"\n" +
+	"JobService\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05image\x18\x02 \x01(\tR\x05image\x126\n" +
+	"\x03env\x18\x03 \x03(\v2$.umbra.runner.v1.JobService.EnvEntryR\x03env\x12\x18\n" +
+	"\acommand\x18\x04 \x03(\tR\acommand\x12\x14\n" +
+	"\x05ports\x18\x05 \x03(\rR\x05ports\x1a6\n" +
+	"\bEnvEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x80\x01\n" +
+	"\rInputArtifact\x12\x19\n" +
+	"\bjob_name\x18\x01 \x01(\tR\ajobName\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
+	"\fdownload_url\x18\x03 \x01(\tR\vdownloadUrl\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytes\"U\n" +
+	"\bJobCache\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12!\n" +
+	"\frestore_keys\x18\x02 \x03(\tR\vrestoreKeys\x12\x14\n" +
+	"\x05paths\x18\x03 \x03(\tR\x05paths\"\xa3\x01\n" +
 	"\x10BuildCacheConfig\x12!\n" +
 	"\fregistry_url\x18\x01 \x01(\tR\vregistryUrl\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12+\n" +
 	"\x11read_repositories\x18\x03 \x03(\tR\x10readRepositories\x12)\n" +
-	"\x10write_repository\x18\x04 \x01(\tR\x0fwriteRepository\"\xd4\x05\n" +
+	"\x10write_repository\x18\x04 \x01(\tR\x0fwriteRepository\"\x89\a\n" +
 	"\rJobAssignment\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x18\n" +
 	"\aattempt\x18\x02 \x01(\rR\aattempt\x12\x1f\n" +
@@ -1602,7 +2303,10 @@ const file_runner_proto_rawDesc = "" +
 	"\tscm_token\x18\x0e \x01(\tR\bscmToken\x12\"\n" +
 	"\rmax_log_bytes\x18\x0f \x01(\x04R\vmaxLogBytes\x12,\n" +
 	"\x12max_artifact_bytes\x18\x10 \x01(\x04R\x10maxArtifactBytes\x12<\n" +
-	"\x05cache\x18\x11 \x01(\v2!.umbra.runner.v1.BuildCacheConfigH\x00R\x05cache\x88\x01\x01\x1a:\n" +
+	"\x05cache\x18\x11 \x01(\v2!.umbra.runner.v1.BuildCacheConfigH\x00R\x05cache\x88\x01\x01\x127\n" +
+	"\bservices\x18\x12 \x03(\v2\x1b.umbra.runner.v1.JobServiceR\bservices\x12G\n" +
+	"\x0finput_artifacts\x18\x13 \x03(\v2\x1e.umbra.runner.v1.InputArtifactR\x0einputArtifacts\x121\n" +
+	"\x06caches\x18\x14 \x03(\v2\x19.umbra.runner.v1.JobCacheR\x06caches\x1a:\n" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
@@ -1652,7 +2356,42 @@ const file_runner_proto_rawDesc = "" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\"\x16\n" +
 	"\x14ReportOfflineRequest\"'\n" +
 	"\x15ReportOfflineResponse\x12\x0e\n" +
-	"\x02ok\x18\x01 \x01(\bR\x02ok*\\\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"{\n" +
+	"\x13ResolveCacheRequest\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x18\n" +
+	"\aattempt\x18\x02 \x01(\rR\aattempt\x12\x10\n" +
+	"\x03key\x18\x03 \x01(\tR\x03key\x12!\n" +
+	"\frestore_keys\x18\x04 \x03(\tR\vrestoreKeys\"\xac\x01\n" +
+	"\x14ResolveCacheResponse\x12\x10\n" +
+	"\x03hit\x18\x01 \x01(\bR\x03hit\x12\x1f\n" +
+	"\vexact_match\x18\x02 \x01(\bR\n" +
+	"exactMatch\x12\x1f\n" +
+	"\vmatched_key\x18\x03 \x01(\tR\n" +
+	"matchedKey\x12!\n" +
+	"\fdownload_url\x18\x04 \x01(\tR\vdownloadUrl\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x05 \x01(\x04R\tsizeBytes\"|\n" +
+	"\x18CreateCacheUploadRequest\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x18\n" +
+	"\aattempt\x18\x02 \x01(\rR\aattempt\x12\x10\n" +
+	"\x03key\x18\x03 \x01(\tR\x03key\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytes\"\xa4\x01\n" +
+	"\x19CreateCacheUploadResponse\x12\x19\n" +
+	"\bcache_id\x18\x01 \x01(\tR\acacheId\x12\x1d\n" +
+	"\n" +
+	"upload_url\x18\x02 \x01(\tR\tuploadUrl\x12\x1d\n" +
+	"\n" +
+	"object_key\x18\x03 \x01(\tR\tobjectKey\x12.\n" +
+	"\x13skip_already_exists\x18\x04 \x01(\bR\x11skipAlreadyExists\"\x85\x01\n" +
+	"\x18CommitCacheUploadRequest\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x18\n" +
+	"\aattempt\x18\x02 \x01(\rR\aattempt\x12\x19\n" +
+	"\bcache_id\x18\x03 \x01(\tR\acacheId\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytes\"9\n" +
+	"\x19CommitCacheUploadResponse\x12\x1c\n" +
+	"\tcommitted\x18\x01 \x01(\bR\tcommitted*\\\n" +
 	"\bProvider\x12\x18\n" +
 	"\x14PROVIDER_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0ePROVIDER_LOCAL\x10\x01\x12\x10\n" +
@@ -1679,7 +2418,12 @@ const file_runner_proto_rawDesc = "" +
 	"\x15JOB_OUTCOME_SUCCEEDED\x10\x01\x12\x16\n" +
 	"\x12JOB_OUTCOME_FAILED\x10\x02\x12\x18\n" +
 	"\x14JOB_OUTCOME_CANCELED\x10\x03\x12&\n" +
-	"\"JOB_OUTCOME_INFRASTRUCTURE_FAILURE\x10\x042\xa6\x05\n" +
+	"\"JOB_OUTCOME_INFRASTRUCTURE_FAILURE\x10\x04*\x88\x01\n" +
+	"\rStepCondition\x12\x1e\n" +
+	"\x1aSTEP_CONDITION_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19STEP_CONDITION_ON_SUCCESS\x10\x01\x12\x1d\n" +
+	"\x19STEP_CONDITION_ON_FAILURE\x10\x02\x12\x19\n" +
+	"\x15STEP_CONDITION_ALWAYS\x10\x032\xdb\a\n" +
 	"\rRunnerService\x12a\n" +
 	"\x0eRegisterRunner\x12&.umbra.runner.v1.RegisterRunnerRequest\x1a'.umbra.runner.v1.RegisterRunnerResponse\x12O\n" +
 	"\bClaimJob\x12 .umbra.runner.v1.ClaimJobRequest\x1a!.umbra.runner.v1.ClaimJobResponse\x12R\n" +
@@ -1687,7 +2431,10 @@ const file_runner_proto_rawDesc = "" +
 	"\tAppendLog\x12!.umbra.runner.v1.AppendLogRequest\x1a\".umbra.runner.v1.AppendLogResponse\x12s\n" +
 	"\x14CreateArtifactUpload\x12,.umbra.runner.v1.CreateArtifactUploadRequest\x1a-.umbra.runner.v1.CreateArtifactUploadResponse\x12d\n" +
 	"\x0fReportJobResult\x12'.umbra.runner.v1.ReportJobResultRequest\x1a(.umbra.runner.v1.ReportJobResultResponse\x12^\n" +
-	"\rReportOffline\x12%.umbra.runner.v1.ReportOfflineRequest\x1a&.umbra.runner.v1.ReportOfflineResponseB.Z,umbra/agent/internal/proto/runnerv1;runnerv1b\x06proto3"
+	"\rReportOffline\x12%.umbra.runner.v1.ReportOfflineRequest\x1a&.umbra.runner.v1.ReportOfflineResponse\x12[\n" +
+	"\fResolveCache\x12$.umbra.runner.v1.ResolveCacheRequest\x1a%.umbra.runner.v1.ResolveCacheResponse\x12j\n" +
+	"\x11CreateCacheUpload\x12).umbra.runner.v1.CreateCacheUploadRequest\x1a*.umbra.runner.v1.CreateCacheUploadResponse\x12j\n" +
+	"\x11CommitCacheUpload\x12).umbra.runner.v1.CommitCacheUploadRequest\x1a*.umbra.runner.v1.CommitCacheUploadResponseB.Z,umbra/agent/internal/proto/runnerv1;runnerv1b\x06proto3"
 
 var (
 	file_runner_proto_rawDescOnce sync.Once
@@ -1701,67 +2448,89 @@ func file_runner_proto_rawDescGZIP() []byte {
 	return file_runner_proto_rawDescData
 }
 
-var file_runner_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_runner_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_runner_proto_goTypes = []any{
 	(Provider)(0),                        // 0: umbra.runner.v1.Provider
 	(IsolationTier)(0),                   // 1: umbra.runner.v1.IsolationTier
 	(TrustLevel)(0),                      // 2: umbra.runner.v1.TrustLevel
 	(LeaseAction)(0),                     // 3: umbra.runner.v1.LeaseAction
 	(JobOutcome)(0),                      // 4: umbra.runner.v1.JobOutcome
-	(*HostInfo)(nil),                     // 5: umbra.runner.v1.HostInfo
-	(*RegisterRunnerRequest)(nil),        // 6: umbra.runner.v1.RegisterRunnerRequest
-	(*RegisterRunnerResponse)(nil),       // 7: umbra.runner.v1.RegisterRunnerResponse
-	(*ClaimJobRequest)(nil),              // 8: umbra.runner.v1.ClaimJobRequest
-	(*JobStep)(nil),                      // 9: umbra.runner.v1.JobStep
-	(*BuildCacheConfig)(nil),             // 10: umbra.runner.v1.BuildCacheConfig
-	(*JobAssignment)(nil),                // 11: umbra.runner.v1.JobAssignment
-	(*ClaimJobResponse)(nil),             // 12: umbra.runner.v1.ClaimJobResponse
-	(*HeartbeatRequest)(nil),             // 13: umbra.runner.v1.HeartbeatRequest
-	(*HeartbeatResponse)(nil),            // 14: umbra.runner.v1.HeartbeatResponse
-	(*AppendLogRequest)(nil),             // 15: umbra.runner.v1.AppendLogRequest
-	(*AppendLogResponse)(nil),            // 16: umbra.runner.v1.AppendLogResponse
-	(*CreateArtifactUploadRequest)(nil),  // 17: umbra.runner.v1.CreateArtifactUploadRequest
-	(*CreateArtifactUploadResponse)(nil), // 18: umbra.runner.v1.CreateArtifactUploadResponse
-	(*ReportJobResultRequest)(nil),       // 19: umbra.runner.v1.ReportJobResultRequest
-	(*ReportJobResultResponse)(nil),      // 20: umbra.runner.v1.ReportJobResultResponse
-	(*ReportOfflineRequest)(nil),         // 21: umbra.runner.v1.ReportOfflineRequest
-	(*ReportOfflineResponse)(nil),        // 22: umbra.runner.v1.ReportOfflineResponse
-	nil,                                  // 23: umbra.runner.v1.JobStep.EnvEntry
-	nil,                                  // 24: umbra.runner.v1.JobAssignment.SecretsEntry
+	(StepCondition)(0),                   // 5: umbra.runner.v1.StepCondition
+	(*HostInfo)(nil),                     // 6: umbra.runner.v1.HostInfo
+	(*RegisterRunnerRequest)(nil),        // 7: umbra.runner.v1.RegisterRunnerRequest
+	(*RegisterRunnerResponse)(nil),       // 8: umbra.runner.v1.RegisterRunnerResponse
+	(*ClaimJobRequest)(nil),              // 9: umbra.runner.v1.ClaimJobRequest
+	(*JobStep)(nil),                      // 10: umbra.runner.v1.JobStep
+	(*JobService)(nil),                   // 11: umbra.runner.v1.JobService
+	(*InputArtifact)(nil),                // 12: umbra.runner.v1.InputArtifact
+	(*JobCache)(nil),                     // 13: umbra.runner.v1.JobCache
+	(*BuildCacheConfig)(nil),             // 14: umbra.runner.v1.BuildCacheConfig
+	(*JobAssignment)(nil),                // 15: umbra.runner.v1.JobAssignment
+	(*ClaimJobResponse)(nil),             // 16: umbra.runner.v1.ClaimJobResponse
+	(*HeartbeatRequest)(nil),             // 17: umbra.runner.v1.HeartbeatRequest
+	(*HeartbeatResponse)(nil),            // 18: umbra.runner.v1.HeartbeatResponse
+	(*AppendLogRequest)(nil),             // 19: umbra.runner.v1.AppendLogRequest
+	(*AppendLogResponse)(nil),            // 20: umbra.runner.v1.AppendLogResponse
+	(*CreateArtifactUploadRequest)(nil),  // 21: umbra.runner.v1.CreateArtifactUploadRequest
+	(*CreateArtifactUploadResponse)(nil), // 22: umbra.runner.v1.CreateArtifactUploadResponse
+	(*ReportJobResultRequest)(nil),       // 23: umbra.runner.v1.ReportJobResultRequest
+	(*ReportJobResultResponse)(nil),      // 24: umbra.runner.v1.ReportJobResultResponse
+	(*ReportOfflineRequest)(nil),         // 25: umbra.runner.v1.ReportOfflineRequest
+	(*ReportOfflineResponse)(nil),        // 26: umbra.runner.v1.ReportOfflineResponse
+	(*ResolveCacheRequest)(nil),          // 27: umbra.runner.v1.ResolveCacheRequest
+	(*ResolveCacheResponse)(nil),         // 28: umbra.runner.v1.ResolveCacheResponse
+	(*CreateCacheUploadRequest)(nil),     // 29: umbra.runner.v1.CreateCacheUploadRequest
+	(*CreateCacheUploadResponse)(nil),    // 30: umbra.runner.v1.CreateCacheUploadResponse
+	(*CommitCacheUploadRequest)(nil),     // 31: umbra.runner.v1.CommitCacheUploadRequest
+	(*CommitCacheUploadResponse)(nil),    // 32: umbra.runner.v1.CommitCacheUploadResponse
+	nil,                                  // 33: umbra.runner.v1.JobStep.EnvEntry
+	nil,                                  // 34: umbra.runner.v1.JobService.EnvEntry
+	nil,                                  // 35: umbra.runner.v1.JobAssignment.SecretsEntry
 }
 var file_runner_proto_depIdxs = []int32{
 	0,  // 0: umbra.runner.v1.RegisterRunnerRequest.provider:type_name -> umbra.runner.v1.Provider
 	1,  // 1: umbra.runner.v1.RegisterRunnerRequest.isolation_tier:type_name -> umbra.runner.v1.IsolationTier
-	5,  // 2: umbra.runner.v1.RegisterRunnerRequest.host:type_name -> umbra.runner.v1.HostInfo
-	23, // 3: umbra.runner.v1.JobStep.env:type_name -> umbra.runner.v1.JobStep.EnvEntry
-	2,  // 4: umbra.runner.v1.JobAssignment.trust:type_name -> umbra.runner.v1.TrustLevel
-	9,  // 5: umbra.runner.v1.JobAssignment.steps:type_name -> umbra.runner.v1.JobStep
-	24, // 6: umbra.runner.v1.JobAssignment.secrets:type_name -> umbra.runner.v1.JobAssignment.SecretsEntry
-	10, // 7: umbra.runner.v1.JobAssignment.cache:type_name -> umbra.runner.v1.BuildCacheConfig
-	11, // 8: umbra.runner.v1.ClaimJobResponse.job:type_name -> umbra.runner.v1.JobAssignment
-	3,  // 9: umbra.runner.v1.HeartbeatResponse.action:type_name -> umbra.runner.v1.LeaseAction
-	3,  // 10: umbra.runner.v1.AppendLogResponse.action:type_name -> umbra.runner.v1.LeaseAction
-	4,  // 11: umbra.runner.v1.ReportJobResultRequest.outcome:type_name -> umbra.runner.v1.JobOutcome
-	6,  // 12: umbra.runner.v1.RunnerService.RegisterRunner:input_type -> umbra.runner.v1.RegisterRunnerRequest
-	8,  // 13: umbra.runner.v1.RunnerService.ClaimJob:input_type -> umbra.runner.v1.ClaimJobRequest
-	13, // 14: umbra.runner.v1.RunnerService.Heartbeat:input_type -> umbra.runner.v1.HeartbeatRequest
-	15, // 15: umbra.runner.v1.RunnerService.AppendLog:input_type -> umbra.runner.v1.AppendLogRequest
-	17, // 16: umbra.runner.v1.RunnerService.CreateArtifactUpload:input_type -> umbra.runner.v1.CreateArtifactUploadRequest
-	19, // 17: umbra.runner.v1.RunnerService.ReportJobResult:input_type -> umbra.runner.v1.ReportJobResultRequest
-	21, // 18: umbra.runner.v1.RunnerService.ReportOffline:input_type -> umbra.runner.v1.ReportOfflineRequest
-	7,  // 19: umbra.runner.v1.RunnerService.RegisterRunner:output_type -> umbra.runner.v1.RegisterRunnerResponse
-	12, // 20: umbra.runner.v1.RunnerService.ClaimJob:output_type -> umbra.runner.v1.ClaimJobResponse
-	14, // 21: umbra.runner.v1.RunnerService.Heartbeat:output_type -> umbra.runner.v1.HeartbeatResponse
-	16, // 22: umbra.runner.v1.RunnerService.AppendLog:output_type -> umbra.runner.v1.AppendLogResponse
-	18, // 23: umbra.runner.v1.RunnerService.CreateArtifactUpload:output_type -> umbra.runner.v1.CreateArtifactUploadResponse
-	20, // 24: umbra.runner.v1.RunnerService.ReportJobResult:output_type -> umbra.runner.v1.ReportJobResultResponse
-	22, // 25: umbra.runner.v1.RunnerService.ReportOffline:output_type -> umbra.runner.v1.ReportOfflineResponse
-	19, // [19:26] is the sub-list for method output_type
-	12, // [12:19] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	6,  // 2: umbra.runner.v1.RegisterRunnerRequest.host:type_name -> umbra.runner.v1.HostInfo
+	33, // 3: umbra.runner.v1.JobStep.env:type_name -> umbra.runner.v1.JobStep.EnvEntry
+	5,  // 4: umbra.runner.v1.JobStep.condition:type_name -> umbra.runner.v1.StepCondition
+	34, // 5: umbra.runner.v1.JobService.env:type_name -> umbra.runner.v1.JobService.EnvEntry
+	2,  // 6: umbra.runner.v1.JobAssignment.trust:type_name -> umbra.runner.v1.TrustLevel
+	10, // 7: umbra.runner.v1.JobAssignment.steps:type_name -> umbra.runner.v1.JobStep
+	35, // 8: umbra.runner.v1.JobAssignment.secrets:type_name -> umbra.runner.v1.JobAssignment.SecretsEntry
+	14, // 9: umbra.runner.v1.JobAssignment.cache:type_name -> umbra.runner.v1.BuildCacheConfig
+	11, // 10: umbra.runner.v1.JobAssignment.services:type_name -> umbra.runner.v1.JobService
+	12, // 11: umbra.runner.v1.JobAssignment.input_artifacts:type_name -> umbra.runner.v1.InputArtifact
+	13, // 12: umbra.runner.v1.JobAssignment.caches:type_name -> umbra.runner.v1.JobCache
+	15, // 13: umbra.runner.v1.ClaimJobResponse.job:type_name -> umbra.runner.v1.JobAssignment
+	3,  // 14: umbra.runner.v1.HeartbeatResponse.action:type_name -> umbra.runner.v1.LeaseAction
+	3,  // 15: umbra.runner.v1.AppendLogResponse.action:type_name -> umbra.runner.v1.LeaseAction
+	4,  // 16: umbra.runner.v1.ReportJobResultRequest.outcome:type_name -> umbra.runner.v1.JobOutcome
+	7,  // 17: umbra.runner.v1.RunnerService.RegisterRunner:input_type -> umbra.runner.v1.RegisterRunnerRequest
+	9,  // 18: umbra.runner.v1.RunnerService.ClaimJob:input_type -> umbra.runner.v1.ClaimJobRequest
+	17, // 19: umbra.runner.v1.RunnerService.Heartbeat:input_type -> umbra.runner.v1.HeartbeatRequest
+	19, // 20: umbra.runner.v1.RunnerService.AppendLog:input_type -> umbra.runner.v1.AppendLogRequest
+	21, // 21: umbra.runner.v1.RunnerService.CreateArtifactUpload:input_type -> umbra.runner.v1.CreateArtifactUploadRequest
+	23, // 22: umbra.runner.v1.RunnerService.ReportJobResult:input_type -> umbra.runner.v1.ReportJobResultRequest
+	25, // 23: umbra.runner.v1.RunnerService.ReportOffline:input_type -> umbra.runner.v1.ReportOfflineRequest
+	27, // 24: umbra.runner.v1.RunnerService.ResolveCache:input_type -> umbra.runner.v1.ResolveCacheRequest
+	29, // 25: umbra.runner.v1.RunnerService.CreateCacheUpload:input_type -> umbra.runner.v1.CreateCacheUploadRequest
+	31, // 26: umbra.runner.v1.RunnerService.CommitCacheUpload:input_type -> umbra.runner.v1.CommitCacheUploadRequest
+	8,  // 27: umbra.runner.v1.RunnerService.RegisterRunner:output_type -> umbra.runner.v1.RegisterRunnerResponse
+	16, // 28: umbra.runner.v1.RunnerService.ClaimJob:output_type -> umbra.runner.v1.ClaimJobResponse
+	18, // 29: umbra.runner.v1.RunnerService.Heartbeat:output_type -> umbra.runner.v1.HeartbeatResponse
+	20, // 30: umbra.runner.v1.RunnerService.AppendLog:output_type -> umbra.runner.v1.AppendLogResponse
+	22, // 31: umbra.runner.v1.RunnerService.CreateArtifactUpload:output_type -> umbra.runner.v1.CreateArtifactUploadResponse
+	24, // 32: umbra.runner.v1.RunnerService.ReportJobResult:output_type -> umbra.runner.v1.ReportJobResultResponse
+	26, // 33: umbra.runner.v1.RunnerService.ReportOffline:output_type -> umbra.runner.v1.ReportOfflineResponse
+	28, // 34: umbra.runner.v1.RunnerService.ResolveCache:output_type -> umbra.runner.v1.ResolveCacheResponse
+	30, // 35: umbra.runner.v1.RunnerService.CreateCacheUpload:output_type -> umbra.runner.v1.CreateCacheUploadResponse
+	32, // 36: umbra.runner.v1.RunnerService.CommitCacheUpload:output_type -> umbra.runner.v1.CommitCacheUploadResponse
+	27, // [27:37] is the sub-list for method output_type
+	17, // [17:27] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_runner_proto_init() }
@@ -1769,15 +2538,15 @@ func file_runner_proto_init() {
 	if File_runner_proto != nil {
 		return
 	}
-	file_runner_proto_msgTypes[6].OneofWrappers = []any{}
-	file_runner_proto_msgTypes[7].OneofWrappers = []any{}
+	file_runner_proto_msgTypes[9].OneofWrappers = []any{}
+	file_runner_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runner_proto_rawDesc), len(file_runner_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   20,
+			NumEnums:      6,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

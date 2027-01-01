@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,9 @@ type Engine struct {
 	Config        config.Config
 	IsolationTier runnerv1.IsolationTier
 	RunnerID      string
+	HostOS        string
+	HostArch      string
+	CacheClient   CacheClient
 	Logger        *slog.Logger
 	HTTPClient    *http.Client
 }
@@ -129,9 +133,33 @@ func (e *Engine) Execute(
 		}
 	}
 
+	if len(job.InputArtifacts) > 0 {
+		shipper.SetStep("artifacts-download")
+		if err := e.downloadInputArtifacts(ctx, resObj, job, shipper); err != nil {
+			return e.classifyInfraError(ctx, "input_artifact_download_failed", err)
+		}
+	}
+
+	var resolvedCaches []resolvedCache
+	if len(job.Caches) > 0 && e.CacheClient != nil {
+		shipper.SetStep("cache-restore")
+		resolvedCaches = e.restoreCaches(ctx, resObj, job, shipper)
+	}
+
+	if len(job.Services) > 0 {
+		shipper.SetStep("services")
+		if err := e.startServices(ctx, resObj, job.Services, shipper); err != nil {
+			return e.classifyInfraError(ctx, "service_start_failed", err)
+		}
+	}
+
+	var firstFailure *Result
 	for idx, step := range job.Steps {
 		if ctx.Err() != nil {
 			return e.canceledResult(ctx)
+		}
+		if !shouldRunStep(step.Condition, firstFailure != nil) {
+			continue
 		}
 		stepName := step.Name
 		if stepName == "" {
@@ -142,13 +170,21 @@ func (e *Engine) Execute(
 		if err != nil {
 			return e.classifyInfraError(ctx, fmt.Sprintf("step_%s_infra_error", stepName), err)
 		}
-		if exitCode != 0 {
-			return Result{
+		if exitCode != 0 && firstFailure == nil {
+			firstFailure = &Result{
 				Outcome:       runnerv1.JobOutcome_JOB_OUTCOME_FAILED,
 				ExitCode:      exitCode,
 				FailureReason: fmt.Sprintf("step %q exited with code %d", stepName, exitCode),
 			}
 		}
+	}
+	if firstFailure != nil {
+		return *firstFailure
+	}
+
+	if len(resolvedCaches) > 0 && e.CacheClient != nil {
+		shipper.SetStep("cache-save")
+		e.saveCaches(ctx, resObj, job, resolvedCaches, shipper)
 	}
 
 	if len(job.ArtifactPaths) > 0 && createArtifact != nil {
@@ -736,4 +772,218 @@ func resolveStepWorkdir(raw string) string {
 		return "/workspace"
 	}
 	return path.Join("/workspace", strings.TrimPrefix(cleaned, "/"))
+}
+
+func shouldRunStep(cond runnerv1.StepCondition, hasFailed bool) bool {
+	switch cond {
+	case runnerv1.StepCondition_STEP_CONDITION_ALWAYS:
+		return true
+	case runnerv1.StepCondition_STEP_CONDITION_ON_FAILURE:
+		return hasFailed
+	default:
+		return !hasFailed
+	}
+}
+
+func filterServiceEnv(raw map[string]string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(raw))
+	for k := range raw {
+		if strings.HasPrefix(k, "UMBRA_") || strings.HasPrefix(k, "DOCKER_") {
+			continue
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, fmt.Sprintf("%s=%s", k, raw[k]))
+	}
+	return out
+}
+
+func buildServiceProbeScript(host string, ports []uint32) string {
+	var parts []string
+	for _, port := range ports {
+		if port == 0 || port > 65535 {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("nc -z -w 1 %s %d", host, port))
+	}
+	if len(parts) == 0 {
+		return "true"
+	}
+	return strings.Join(parts, " && ")
+}
+
+func (e *Engine) startServices(
+	ctx context.Context,
+	r *jobResources,
+	services []*runnerv1.JobService,
+	shipper *logshipper.Shipper,
+) error {
+	for _, svc := range services {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		_, _ = fmt.Fprintf(shipper.Writer(), "Starting service %q (%s)...\n", svc.Name, svc.Image)
+		if err := e.ensureImage(ctx, svc.Image); err != nil {
+			return fmt.Errorf("service %q: %w", svc.Name, err)
+		}
+
+		cfg := &container.Config{
+			Hostname: svc.Name,
+			Image:    svc.Image,
+			Env:      filterServiceEnv(svc.Env),
+			Labels:   r.labels,
+		}
+		if len(svc.Command) > 0 {
+			cfg.Cmd = svc.Command
+		}
+
+		// Service containers are NEVER privileged and get zero host, workspace, or cert mounts.
+		created, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+			Name:   fmt.Sprintf("svc-%s-%s", r.jobID, svc.Name),
+			Config: cfg,
+			HostConfig: &container.HostConfig{
+				Privileged: false,
+				Resources:  e.containerResources(),
+			},
+			NetworkingConfig: &network.NetworkingConfig{
+				EndpointsConfig: map[string]*network.EndpointSettings{
+					r.networkName: {
+						Aliases: []string{svc.Name},
+					},
+				},
+			},
+		})
+		if err != nil {
+			return fmt.Errorf("create service %q: %w", svc.Name, err)
+		}
+		r.containers = append(r.containers, created.ID)
+
+		if _, err := e.Docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
+			return fmt.Errorf("start service %q: %w", svc.Name, err)
+		}
+
+		if err := e.waitForServiceReady(ctx, created.ID, r, svc, shipper); err != nil {
+			return fmt.Errorf("service %q not ready: %w", svc.Name, err)
+		}
+		_, _ = fmt.Fprintf(shipper.Writer(), "Service %q is ready.\n", svc.Name)
+	}
+	return nil
+}
+
+func (e *Engine) waitForServiceReady(
+	ctx context.Context,
+	containerID string,
+	r *jobResources,
+	svc *runnerv1.JobService,
+	shipper *logshipper.Shipper,
+) error {
+	helperImage := e.Config.HelperImage
+	if helperImage == "" {
+		helperImage = config.DefaultHelperImage
+	}
+	if len(svc.Ports) > 0 {
+		if err := e.ensureImage(ctx, helperImage); err != nil {
+			return err
+		}
+	}
+
+	deadline := time.Now().Add(45 * time.Second)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		inspected, err := e.Docker.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
+		if err != nil {
+			return fmt.Errorf("inspect container: %w", err)
+		}
+		state := inspected.Container.State
+		if state != nil && !state.Running {
+			e.dumpContainerLogs(ctx, containerID, shipper.Writer())
+			return fmt.Errorf("exited early (code %d)", state.ExitCode)
+		}
+
+		healthReady := true
+		if state != nil && state.Health != nil {
+			switch state.Health.Status {
+			case container.Healthy:
+				healthReady = true
+			case container.Unhealthy:
+				e.dumpContainerLogs(ctx, containerID, shipper.Writer())
+				return errors.New("container reported unhealthy")
+			default:
+				healthReady = false
+			}
+		}
+
+		if healthReady {
+			if len(svc.Ports) == 0 {
+				return nil
+			}
+			if ok, err := e.probeServicePorts(ctx, r, helperImage, svc.Name, svc.Ports); err == nil && ok {
+				return nil
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	e.dumpContainerLogs(ctx, containerID, shipper.Writer())
+	return errors.New("timed out waiting for readiness")
+}
+
+func (e *Engine) probeServicePorts(
+	ctx context.Context,
+	r *jobResources,
+	helperImage string,
+	host string,
+	ports []uint32,
+) (bool, error) {
+	created, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{
+			Image:      helperImage,
+			Entrypoint: []string{"/bin/sh", "-c"},
+			Cmd:        []string{buildServiceProbeScript(host, ports)},
+			Labels:     r.labels,
+		},
+		HostConfig: &container.HostConfig{
+			Privileged: false,
+		},
+		NetworkingConfig: &network.NetworkingConfig{
+			EndpointsConfig: map[string]*network.EndpointSettings{
+				r.networkName: {},
+			},
+		},
+	})
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		cleanCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _ = e.Docker.ContainerRemove(cleanCtx, created.ID, client.ContainerRemoveOptions{Force: true})
+	}()
+
+	waitCh := e.Docker.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{
+		Condition: container.WaitConditionNextExit,
+	})
+	if _, err := e.Docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
+		return false, err
+	}
+	select {
+	case err := <-waitCh.Error:
+		return false, err
+	case status := <-waitCh.Result:
+		return status.StatusCode == 0, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 }
