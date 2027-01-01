@@ -271,7 +271,7 @@ Complete and verify each phase before the next.
 
 ## 8. Changes from v1
 
-The original is in [`SPEC.v1.md`](SPEC.v1.md).
+The original v1 draft is preserved in git history (`SPEC.v1.md`, removed after v2 superseded it).
 
 | v1                                            | Problem                                                                                                          | v2                                                |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |

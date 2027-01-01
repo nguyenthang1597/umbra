@@ -16,6 +16,4 @@ docs
 *.zip
 *.pem
 *runner-state.json
-SPEC*.md
-Tasks.md
 README.md

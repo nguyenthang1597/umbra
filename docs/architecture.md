@@ -59,7 +59,7 @@ flowchart LR
 
 ## 2. Non-Negotiable Architecture Invariants
 
-Defined in [`SPEC.md`](../SPEC.md) and enforced across the codebase:
+Defined in [`archive/SPEC.md`](archive/SPEC.md) and enforced across the codebase:
 
 1. **PostgreSQL is the job queue and single source of truth.**
    - Job claiming uses `SELECT ... FOR UPDATE SKIP LOCKED` in `libs/ci/src/claim.ts`, enforcing runner label containment, trust boundaries, global fleet permissions, one-shot limits, and per-organization `max_concurrent_jobs` atomically.

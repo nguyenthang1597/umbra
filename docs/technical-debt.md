@@ -72,10 +72,6 @@ This document tracks concrete technical debt observed directly in the current co
 - **Current behavior**: Subcomponents (`ProjectHeaderCard`, `ProjectPipelinesTab`, `ProjectSecretsTab`, `ProjectCachesTab`, `ProjectSettingsTab`, `GroupedLogsBody`, etc.) live in the same file as their parent route/viewer.
 - **Remediation**: Extract into dedicated feature directories (`apps/web/src/features/projects/`, `apps/web/src/features/logs/`, `apps/web/src/features/notifications/`).
 
-### 11. Historical Spec Artifact in Repo Root
-- **Location**: `SPEC.v1.md`
-- **Current behavior**: Earlier draft `SPEC.v1.md` remains in the repository root alongside the canonical `SPEC.md` and `docs/`. Move to `docs/archive/` or remove once no longer needed for reference.
-
 ---
 
 ## Future Product Roadmap (Unbuilt Capabilities)

@@ -25,7 +25,7 @@ Umbra is designed to execute untrusted CI workloads in a multi-tenant environmen
 Fork pull requests (`head.repo.id !== repository.id`) are classified as `trust = 'untrusted'`:
 
 - **Zero Secrets**: `loadJobPayload` never decrypts or sends project secrets to untrusted jobs.
-- **Runner Isolation**: Untrusted jobs can only be claimed by runners eligible for untrusted work (isolated tiers / one-shot runners per `SPEC.md`).
+- **Runner Isolation**: Untrusted jobs can only be claimed by runners eligible for untrusted work (isolated tiers / one-shot runners per [`archive/SPEC.md`](archive/SPEC.md)).
 - **Concurrency Auto-Cancel Isolation**: Untrusted PRs are force-namespaced as `untrusted:pr-<number>:<group>` and filtered by `trust = 'untrusted'`, so a fork PR cannot cancel `main` deploys or another PR.
 - **Cache Poisoning Protection**:
   - **BuildKit Registry Cache** (`libs/storage/src/registry.ts`): RS256 JWT grants pull-only on default branch and push-only on the PR's own repository scope.
