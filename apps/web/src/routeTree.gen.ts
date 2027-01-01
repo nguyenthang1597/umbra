@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AuditRouteImport } from './routes/audit'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MembersRouteImport } from './routes/members'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as RunnersRouteImport } from './routes/runners'
 import { Route as PipelinesPipelineIdRouteImport } from './routes/pipelines.$pipelineId'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
@@ -27,6 +29,11 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuditRoute = AuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -35,6 +42,11 @@ const LoginRoute = LoginRouteImport.update({
 const MembersRoute = MembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RunnersRoute = RunnersRouteImport.update({
@@ -56,8 +68,10 @@ const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/audit': typeof AuditRoute
   '/login': typeof LoginRoute
   '/members': typeof MembersRoute
+  '/notifications': typeof NotificationsRoute
   '/runners': typeof RunnersRoute
   '/pipelines/$pipelineId': typeof PipelinesPipelineIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
@@ -65,8 +79,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/audit': typeof AuditRoute
   '/login': typeof LoginRoute
   '/members': typeof MembersRoute
+  '/notifications': typeof NotificationsRoute
   '/runners': typeof RunnersRoute
   '/pipelines/$pipelineId': typeof PipelinesPipelineIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
@@ -75,8 +91,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/audit': typeof AuditRoute
   '/login': typeof LoginRoute
   '/members': typeof MembersRoute
+  '/notifications': typeof NotificationsRoute
   '/runners': typeof RunnersRoute
   '/pipelines/$pipelineId': typeof PipelinesPipelineIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
@@ -86,8 +104,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/audit'
     | '/login'
     | '/members'
+    | '/notifications'
     | '/runners'
     | '/pipelines/$pipelineId'
     | '/projects/$projectId'
@@ -95,8 +115,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/audit'
     | '/login'
     | '/members'
+    | '/notifications'
     | '/runners'
     | '/pipelines/$pipelineId'
     | '/projects/$projectId'
@@ -104,8 +126,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/audit'
     | '/login'
     | '/members'
+    | '/notifications'
     | '/runners'
     | '/pipelines/$pipelineId'
     | '/projects/$projectId'
@@ -114,8 +138,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  AuditRoute: typeof AuditRoute
   LoginRoute: typeof LoginRoute
   MembersRoute: typeof MembersRoute
+  NotificationsRoute: typeof NotificationsRoute
   RunnersRoute: typeof RunnersRoute
   PipelinesPipelineIdRoute: typeof PipelinesPipelineIdRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
@@ -137,6 +163,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/audit': {
+      id: '/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -149,6 +182,13 @@ declare module '@tanstack/react-router' {
       path: '/members'
       fullPath: '/members'
       preLoaderRoute: typeof MembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/runners': {
@@ -178,8 +218,10 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  AuditRoute: AuditRoute,
   LoginRoute: LoginRoute,
   MembersRoute: MembersRoute,
+  NotificationsRoute: NotificationsRoute,
   RunnersRoute: RunnersRoute,
   PipelinesPipelineIdRoute: PipelinesPipelineIdRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,

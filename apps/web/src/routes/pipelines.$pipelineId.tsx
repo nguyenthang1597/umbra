@@ -228,6 +228,11 @@ function PipelineDetailPage() {
               <span className="rounded-md bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
                 {succeededJobs} / {pipeline.jobs.length} jobs passed
               </span>
+              {pipeline.concurrencyGroup ? (
+                <span className="max-w-60 truncate rounded-md border border-border/70 bg-background/70 px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                  group: {pipeline.concurrencyGroup}
+                </span>
+              ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
               Triggered via{' '}

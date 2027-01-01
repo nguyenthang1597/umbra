@@ -62,6 +62,7 @@ export interface PipelineSummary {
   status: PipelineStatus;
   triggerType: 'manual' | 'push' | 'pull_request';
   trust: TrustLevel;
+  concurrencyGroup?: string | null;
 }
 
 export interface PipelineJob {
@@ -151,6 +152,60 @@ export interface PipelineListFilters {
   limit?: number;
   status?: PipelineStatus;
   triggerType?: 'manual' | 'push' | 'pull_request';
+}
+
+export interface WorkspaceCacheSummary {
+  cacheKey: string;
+  createdAt: string;
+  id: string;
+  lastAccessedAt: string;
+  scope: string;
+  sizeBytes: number;
+}
+
+export interface AuditLogEntry {
+  action: string;
+  actorEmail: string | null;
+  actorName: string | null;
+  actorUserId: string | null;
+  createdAt: string;
+  id: string;
+  ipAddress: string | null;
+  metadata: Record<string, unknown>;
+  resourceId: string | null;
+  resourceType: string;
+}
+
+export type NotificationChannelKind = 'webhook' | 'slack' | 'discord';
+export type NotificationEvent =
+  | 'pipeline.failed'
+  | 'pipeline.recovered'
+  | 'pipeline.succeeded'
+  | 'pipeline.canceled';
+
+export interface NotificationChannel {
+  createdAt: string;
+  enabled: boolean;
+  events: NotificationEvent[];
+  hasSecret: boolean;
+  id: string;
+  kind: NotificationChannelKind;
+  name: string;
+  projectId: string | null;
+  updatedAt: string;
+  url: string;
+}
+
+export interface NotificationDelivery {
+  attempts: number;
+  createdAt: string;
+  deliveredAt: string | null;
+  event: string;
+  id: string;
+  lastError: string | null;
+  lastStatusCode: number | null;
+  pipelineId: string | null;
+  status: 'PENDING' | 'DELIVERED' | 'FAILED';
 }
 
 export class ApiError extends Error {
@@ -417,6 +472,12 @@ export const api = {
     request<JobArtifact[]>(`/v1/jobs/${jobId}/artifacts`),
   listJobAttempts: (jobId: string) =>
     request<JobAttemptSummary[]>(`/v1/jobs/${jobId}/attempts`),
+  listProjectCaches: (projectId: string) =>
+    request<WorkspaceCacheSummary[]>(`/v1/projects/${projectId}/caches`),
+  deleteProjectCache: (projectId: string, cacheId: string) =>
+    request<undefined>(`/v1/projects/${projectId}/caches/${cacheId}`, {
+      method: 'DELETE',
+    }),
   getArtifactDownload: (artifactId: string) =>
     request<{
       downloadUrl: string;
@@ -467,5 +528,76 @@ export const api = {
         body: JSON.stringify(patch),
         method: 'PATCH',
       },
+    ),
+
+  // Audit logs
+  listAuditLogs: (
+    filters: {
+      action?: string;
+      before?: string;
+      limit?: number;
+      resourceType?: string;
+    } = {},
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.action) {
+      params.set('action', filters.action);
+    }
+    if (filters.resourceType) {
+      params.set('resourceType', filters.resourceType);
+    }
+    if (filters.before) {
+      params.set('before', filters.before);
+    }
+    if (filters.limit) {
+      params.set('limit', String(filters.limit));
+    }
+    const qs = params.toString();
+    return request<AuditLogEntry[]>(
+      qs ? `/v1/audit-logs?${qs}` : '/v1/audit-logs',
+    );
+  },
+
+  // Notifications
+  listNotificationChannels: () =>
+    request<NotificationChannel[]>('/v1/notifications/channels'),
+  createNotificationChannel: (input: {
+    events: NotificationEvent[];
+    kind: NotificationChannelKind;
+    name: string;
+    projectId?: string | null;
+    secret?: string;
+    url: string;
+  }) =>
+    request<NotificationChannel>('/v1/notifications/channels', {
+      body: JSON.stringify(input),
+      method: 'POST',
+    }),
+  updateNotificationChannel: (
+    channelId: string,
+    patch: {
+      enabled?: boolean;
+      events?: NotificationEvent[];
+      name?: string;
+      secret?: string | null;
+      url?: string;
+    },
+  ) =>
+    request<NotificationChannel>(`/v1/notifications/channels/${channelId}`, {
+      body: JSON.stringify(patch),
+      method: 'PATCH',
+    }),
+  deleteNotificationChannel: (channelId: string) =>
+    request<undefined>(`/v1/notifications/channels/${channelId}`, {
+      method: 'DELETE',
+    }),
+  testNotificationChannel: (channelId: string) =>
+    request<{ deliveryId: string }>(
+      `/v1/notifications/channels/${channelId}/test`,
+      { method: 'POST' },
+    ),
+  listNotificationDeliveries: (channelId: string) =>
+    request<NotificationDelivery[]>(
+      `/v1/notifications/channels/${channelId}/deliveries`,
     ),
 };

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
+  Bell,
   Building2,
   Check,
   Cpu,
@@ -8,6 +9,7 @@ import {
   LogOut,
   Mail,
   Plus,
+  ScrollText,
   Shield,
   TerminalSquare,
   Users,
@@ -71,8 +73,9 @@ export function AppShell({ children, session }: AppShellProps) {
     refetchInterval: 30_000,
   });
   const { refetch: refetchSession } = authClient.useSession();
-  const { role: activeOrgRole } = usePermissions();
+  const { can, role: activeOrgRole } = usePermissions();
   const isPlatformAdmin = isPlatformAdminRole(session.user.role);
+  const canReadAudit = can({ audit: ['read'] });
 
   const activeOrgId = session.session.activeOrganizationId ?? '';
 
@@ -171,11 +174,21 @@ export function AppShell({ children, session }: AppShellProps) {
   const navItems: {
     icon: typeof FolderGit2;
     label: string;
-    to: '/' | '/admin' | '/members' | '/runners';
+    to:
+      | '/'
+      | '/admin'
+      | '/audit'
+      | '/members'
+      | '/notifications'
+      | '/runners';
   }[] = [
     { icon: FolderGit2, label: 'Projects', to: '/' },
     { icon: Cpu, label: 'Runners', to: '/runners' },
+    { icon: Bell, label: 'Notifications', to: '/notifications' },
     { icon: Users, label: 'Members', to: '/members' },
+    ...(canReadAudit
+      ? [{ icon: ScrollText, label: 'Audit Log', to: '/audit' as const }]
+      : []),
     ...(isPlatformAdmin
       ? [{ icon: Shield, label: 'Admin', to: '/admin' as const }]
       : []),
