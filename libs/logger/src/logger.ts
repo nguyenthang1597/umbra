@@ -11,8 +11,17 @@ export interface CreateLoggerOptions {
   env: string;
 }
 
+const resolvePrettyTarget = (): string | null => {
+  try {
+    return import.meta.resolve("pino-pretty");
+  } catch {
+    return null;
+  }
+};
+
 export const createLogger = (options: CreateLoggerOptions): Logger => {
   const { namespace, level, extraRedactPaths = [], pretty, env } = options;
+  const prettyTarget = pretty ? resolvePrettyTarget() : null;
 
   const pinoOptions: LoggerOptions = {
     base: {
@@ -31,7 +40,7 @@ export const createLogger = (options: CreateLoggerOptions): Logger => {
       paths: [...PII_REDACT_PATHS, ...extraRedactPaths],
     },
     timestamp: pino.stdTimeFunctions.isoTime,
-    ...(pretty
+    ...(prettyTarget
       ? {
           transport: {
             options: {
@@ -40,7 +49,7 @@ export const createLogger = (options: CreateLoggerOptions): Logger => {
               translateTime: "SYS:standard",
             },
             // Resolve from this package: apps don't depend on pino-pretty.
-            target: import.meta.resolve("pino-pretty"),
+            target: prettyTarget,
           },
         }
       : {}),

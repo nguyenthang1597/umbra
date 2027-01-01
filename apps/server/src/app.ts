@@ -59,6 +59,7 @@ export const app = new Elysia({})
   .use(v1)
   .use(metricsRoutes)
   .use(webhookRoutes)
+  .get("/healthz", () => "ok")
   .get(
     "/",
     { auth: true },

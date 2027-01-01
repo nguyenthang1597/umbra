@@ -3,9 +3,9 @@ import { createLogger } from "@libs/logger";
 
 const logger = createLogger({
   env: config.env,
-  level: "debug",
+  level: config.env === "development" ? "debug" : "info",
   namespace: "umbra",
-  pretty: config.env !== "production",
+  pretty: config.env === "development" && process.env.NODE_ENV !== "production",
 });
 
 export { logger };
