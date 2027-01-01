@@ -1,0 +1,79 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3a21db07-df2e-4fcb-a3e6-1e63eeb23f48",
+  "prevIds": [
+    "c4a007c0-1d00-4864-91a6-639058e717b5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_limits",
+        "max_cache_bytes"
+      ],
+      "writes": [
+        "s|col|public.organization_limits.max_cache_bytes",
+        "n|col|public.organization_limits.max_cache_bytes",
+        "e|col|public.organization_limits.max_cache_bytes"
+      ],
+      "reads": [
+        "n|tbl|public.organization_limits",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_limits"
+      ],
+      "writes": [
+        "s|ck|public.organization_limits.organization_limits_positive"
+      ],
+      "reads": [
+        "n|tbl|public.organization_limits",
+        "n|sch|public",
+        "n|col|public.organization_limits.max_concurrent_jobs",
+        "n|col|public.organization_limits.max_job_timeout_seconds",
+        "n|col|public.organization_limits.max_artifact_bytes",
+        "n|col|public.organization_limits.max_cache_bytes",
+        "n|col|public.organization_limits.max_log_bytes",
+        "e|col|public.organization_limits.max_concurrent_jobs",
+        "e|col|public.organization_limits.max_job_timeout_seconds",
+        "e|col|public.organization_limits.max_artifact_bytes",
+        "e|col|public.organization_limits.max_log_bytes"
+      ],
+      "sqlHash": "d23326f3e6627698"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_limits",
+        "name": "max_cache_bytes",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "5368709120",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"organization_limits\",\"organization_limits_positive\"]",
+      "set": {
+        "value": "\"max_concurrent_jobs\" >= 0 AND \"max_job_timeout_seconds\" > 0 AND \"max_artifact_bytes\" >= 0 AND \"max_cache_bytes\" >= 0 AND \"max_log_bytes\" >= 0"
+      }
+    }
+  ]
+}

@@ -115,6 +115,9 @@ export const organizationLimits = pgTable(
     maxArtifactBytes: bigint("max_artifact_bytes", { mode: "number" })
       .default(1_073_741_824)
       .notNull(),
+    maxCacheBytes: bigint("max_cache_bytes", { mode: "number" })
+      .default(5_368_709_120)
+      .notNull(),
     maxConcurrentJobs: integer("max_concurrent_jobs").default(10).notNull(),
     maxJobTimeoutSeconds: integer("max_job_timeout_seconds")
       .default(3600)
@@ -128,7 +131,7 @@ export const organizationLimits = pgTable(
   (table) => [
     check(
       "organization_limits_positive",
-      sql`${table.maxConcurrentJobs} >= 0 AND ${table.maxJobTimeoutSeconds} > 0 AND ${table.maxArtifactBytes} >= 0 AND ${table.maxLogBytes} >= 0`,
+      sql`${table.maxConcurrentJobs} >= 0 AND ${table.maxJobTimeoutSeconds} > 0 AND ${table.maxArtifactBytes} >= 0 AND ${table.maxCacheBytes} >= 0 AND ${table.maxLogBytes} >= 0`,
     ),
   ],
 );

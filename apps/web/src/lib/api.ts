@@ -130,6 +130,7 @@ export interface IssuedRegistrationToken {
 export interface OrganizationLimits {
   allowGlobalFleet: boolean;
   maxArtifactBytes: number;
+  maxCacheBytes: number;
   maxConcurrentJobs: number;
   maxJobTimeoutSeconds: number;
   maxLogBytes: number;

@@ -12,6 +12,7 @@ import type { Database } from "./transitions";
 const DEFAULT_LIMITS = {
   allowGlobalFleet: false,
   maxArtifactBytes: 1_073_741_824,
+  maxCacheBytes: 5_368_709_120,
   maxConcurrentJobs: 10,
   maxJobTimeoutSeconds: 3600,
   maxLogBytes: 104_857_600,
@@ -19,15 +20,17 @@ const DEFAULT_LIMITS = {
 
 export interface OrganizationLimitsPatch {
   allowGlobalFleet?: boolean;
+  maxArtifactBytes?: number;
+  maxCacheBytes?: number;
   maxConcurrentJobs?: number;
   maxJobTimeoutSeconds?: number;
-  maxArtifactBytes?: number;
   maxLogBytes?: number;
 }
 
 const limitColumns = {
   allowGlobalFleet: organizationLimits.allowGlobalFleet,
   maxArtifactBytes: organizationLimits.maxArtifactBytes,
+  maxCacheBytes: organizationLimits.maxCacheBytes,
   maxConcurrentJobs: organizationLimits.maxConcurrentJobs,
   maxJobTimeoutSeconds: organizationLimits.maxJobTimeoutSeconds,
   maxLogBytes: organizationLimits.maxLogBytes,
@@ -96,6 +99,7 @@ export const listOrganizationsWithLimits = async (db: Database) => {
       createdAt: organization.createdAt,
       id: organization.id,
       maxArtifactBytes: organizationLimits.maxArtifactBytes,
+      maxCacheBytes: organizationLimits.maxCacheBytes,
       maxConcurrentJobs: organizationLimits.maxConcurrentJobs,
       maxJobTimeoutSeconds: organizationLimits.maxJobTimeoutSeconds,
       maxLogBytes: organizationLimits.maxLogBytes,
@@ -127,6 +131,7 @@ export const listOrganizationsWithLimits = async (db: Database) => {
     limits: {
       allowGlobalFleet: row.allowGlobalFleet ?? DEFAULT_LIMITS.allowGlobalFleet,
       maxArtifactBytes: row.maxArtifactBytes ?? DEFAULT_LIMITS.maxArtifactBytes,
+      maxCacheBytes: row.maxCacheBytes ?? DEFAULT_LIMITS.maxCacheBytes,
       maxConcurrentJobs:
         row.maxConcurrentJobs ?? DEFAULT_LIMITS.maxConcurrentJobs,
       maxJobTimeoutSeconds:

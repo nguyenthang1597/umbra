@@ -1,14 +1,16 @@
 import {
   jobs,
+  organizationLimits,
   pipelines,
   projects,
   workspaceCaches,
 } from "@libs/database/schema";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { type Database, holdsLease, type Lease } from "./transitions";
 
 export const DEFAULT_MAX_WORKSPACE_CACHE_BYTES = 512 * 1024 * 1024;
+export const DEFAULT_ORG_MAX_CACHE_BYTES = 5_368_709_120;
 const MAX_CACHE_KEY_LEN = 256;
 
 export interface WorkspaceCacheScopeInput {
@@ -214,6 +216,7 @@ export type CreateCacheUploadResult =
       ok: true;
       skipAlreadyExists: false;
       cacheId: string;
+      evictedObjectKeys: string[];
       objectKey: string;
     }
   | {
@@ -222,7 +225,11 @@ export type CreateCacheUploadResult =
       error: string;
     };
 
-/** Reserves a workspace cache entry for upload in the job's isolated write scope. */
+/**
+ * Reserves a workspace cache entry for upload in the job's isolated write
+ * scope, enforcing both per-entry caps and the organization's aggregate
+ * `max_cache_bytes` quota via LRU eviction of oldest committed entries.
+ */
 export const createWorkspaceCacheUpload = async (
   db: Database,
   lease: Lease,
@@ -256,10 +263,30 @@ export const createWorkspaceCacheUpload = async (
   const { writeScope } = buildWorkspaceCacheScopes(ctx);
 
   return db.transaction(async (tx) => {
+    await tx
+      .insert(organizationLimits)
+      .values({ organizationId: ctx.organizationId })
+      .onConflictDoNothing();
+    const [orgLimit] = await tx
+      .select({ maxCacheBytes: organizationLimits.maxCacheBytes })
+      .from(organizationLimits)
+      .where(eq(organizationLimits.organizationId, ctx.organizationId))
+      .for("update");
+    const maxOrgBytes = orgLimit?.maxCacheBytes ?? DEFAULT_ORG_MAX_CACHE_BYTES;
+    if (input.sizeBytes > maxOrgBytes) {
+      return {
+        error: `Cache entry exceeds organization aggregate cache quota (${maxOrgBytes} bytes)`,
+        ok: false,
+        reason: "quota_exceeded",
+      };
+    }
+
     const [existing] = await tx
       .select({
         committedAt: workspaceCaches.committedAt,
         id: workspaceCaches.id,
+        objectKey: workspaceCaches.objectKey,
+        sizeBytes: workspaceCaches.sizeBytes,
       })
       .from(workspaceCaches)
       .where(
@@ -272,6 +299,56 @@ export const createWorkspaceCacheUpload = async (
     if (existing?.committedAt) {
       return { ok: true, skipAlreadyExists: true };
     }
+
+    const [usage] = await tx
+      .select({
+        totalBytes: sql<number>`coalesce(sum(${workspaceCaches.sizeBytes}), 0)::bigint`,
+      })
+      .from(workspaceCaches)
+      .where(eq(workspaceCaches.organizationId, ctx.organizationId));
+    const currentBytes =
+      Number(usage?.totalBytes ?? 0) - Number(existing?.sizeBytes ?? 0);
+    const overflow = currentBytes + input.sizeBytes - maxOrgBytes;
+
+    const evictIds: string[] = [];
+    const evictedObjectKeys: string[] = [];
+    if (overflow > 0) {
+      const candidates = await tx
+        .select({
+          id: workspaceCaches.id,
+          objectKey: workspaceCaches.objectKey,
+          sizeBytes: workspaceCaches.sizeBytes,
+        })
+        .from(workspaceCaches)
+        .where(
+          and(
+            eq(workspaceCaches.organizationId, ctx.organizationId),
+            isNotNull(workspaceCaches.committedAt),
+          ),
+        )
+        .orderBy(
+          asc(workspaceCaches.lastAccessedAt),
+          asc(workspaceCaches.createdAt),
+        );
+
+      let freed = 0;
+      for (const candidate of candidates) {
+        if (freed >= overflow) {
+          break;
+        }
+        evictIds.push(candidate.id);
+        evictedObjectKeys.push(candidate.objectKey);
+        freed += Number(candidate.sizeBytes);
+      }
+      if (freed < overflow) {
+        return {
+          error: `Organization aggregate cache quota exceeded (${maxOrgBytes} bytes)`,
+          ok: false,
+          reason: "quota_exceeded",
+        };
+      }
+    }
+
     if (existing) {
       await tx
         .delete(workspaceCaches)
@@ -279,6 +356,17 @@ export const createWorkspaceCacheUpload = async (
           and(
             eq(workspaceCaches.id, existing.id),
             isNull(workspaceCaches.committedAt),
+          ),
+        );
+      evictedObjectKeys.push(existing.objectKey);
+    }
+    if (evictIds.length > 0) {
+      await tx
+        .delete(workspaceCaches)
+        .where(
+          and(
+            eq(workspaceCaches.organizationId, ctx.organizationId),
+            inArray(workspaceCaches.id, evictIds),
           ),
         );
     }
@@ -297,6 +385,7 @@ export const createWorkspaceCacheUpload = async (
 
     return {
       cacheId: id,
+      evictedObjectKeys,
       objectKey,
       ok: true,
       skipAlreadyExists: false,

@@ -1,0 +1,2 @@
+ALTER TABLE "organization_limits" ADD COLUMN "max_cache_bytes" bigint DEFAULT 5368709120 NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization_limits" DROP CONSTRAINT "organization_limits_positive", ADD CONSTRAINT "organization_limits_positive" CHECK ("max_concurrent_jobs" >= 0 AND "max_job_timeout_seconds" > 0 AND "max_artifact_bytes" >= 0 AND "max_cache_bytes" >= 0 AND "max_log_bytes" >= 0);

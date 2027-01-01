@@ -38,10 +38,13 @@ function OrgLimitsRow({ org }: { org: AdminOrganizationSummary }) {
     String(Math.max(1, Math.round(org.limits.maxJobTimeoutSeconds / 60))),
   );
   const [maxArtifactMiB, setMaxArtifactMiB] = useState(
-    String(Math.max(1, Math.round(org.limits.maxArtifactBytes / MIB))),
+    String(Math.max(0, Math.round(org.limits.maxArtifactBytes / MIB))),
+  );
+  const [maxCacheMiB, setMaxCacheMiB] = useState(
+    String(Math.max(0, Math.round(org.limits.maxCacheBytes / MIB))),
   );
   const [maxLogMiB, setMaxLogMiB] = useState(
-    String(Math.max(1, Math.round(org.limits.maxLogBytes / MIB))),
+    String(Math.max(0, Math.round(org.limits.maxLogBytes / MIB))),
   );
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +54,7 @@ function OrgLimitsRow({ org }: { org: AdminOrganizationSummary }) {
       const patch: Partial<OrganizationLimits> = {
         allowGlobalFleet,
         maxArtifactBytes: Math.max(0, Number(maxArtifactMiB)) * MIB,
+        maxCacheBytes: Math.max(0, Number(maxCacheMiB)) * MIB,
         maxConcurrentJobs: Math.max(0, Math.trunc(Number(maxConcurrentJobs))),
         maxJobTimeoutSeconds:
           Math.max(1, Math.trunc(Number(maxJobTimeoutMinutes))) * 60,
@@ -93,7 +97,7 @@ function OrgLimitsRow({ org }: { org: AdminOrganizationSummary }) {
       </CardHeader>
       <CardContent>
         <form
-          className="grid gap-3 sm:grid-cols-5"
+          className="grid gap-3 sm:grid-cols-6"
           onSubmit={(event) => {
             event.preventDefault();
             saveMutation.mutate();
@@ -139,6 +143,19 @@ function OrgLimitsRow({ org }: { org: AdminOrganizationSummary }) {
             />
           </div>
           <div className="space-y-1">
+            <Label htmlFor={`cache-${org.id}`} className="text-xs">
+              Max cache (MiB)
+            </Label>
+            <Input
+              id={`cache-${org.id}`}
+              type="number"
+              min={0}
+              value={maxCacheMiB}
+              onChange={(event) => setMaxCacheMiB(event.target.value)}
+              className="h-8 font-mono text-xs"
+            />
+          </div>
+          <div className="space-y-1">
             <Label htmlFor={`log-${org.id}`} className="text-xs">
               Max log size (MiB)
             </Label>
@@ -167,7 +184,7 @@ function OrgLimitsRow({ org }: { org: AdminOrganizationSummary }) {
             </Button>
           </div>
           {error ? (
-            <p className="text-xs text-destructive sm:col-span-5">{error}</p>
+            <p className="text-xs text-destructive sm:col-span-6">{error}</p>
           ) : null}
         </form>
       </CardContent>

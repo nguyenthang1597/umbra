@@ -17,6 +17,7 @@ const limitsPatchBody = z
   .strictObject({
     allowGlobalFleet: z.boolean().optional(),
     maxArtifactBytes: z.number().int().min(0).optional(),
+    maxCacheBytes: z.number().int().min(0).optional(),
     maxConcurrentJobs: z.number().int().min(0).optional(),
     maxJobTimeoutSeconds: z.number().int().min(1).optional(),
     maxLogBytes: z.number().int().min(0).optional(),
