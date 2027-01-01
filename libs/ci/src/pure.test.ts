@@ -45,6 +45,71 @@ jobs:
     });
   });
 
+  test("merges job and step env variables and workdir while blocking reserved prefixes", () => {
+    const valid = parsePipelineFile(`
+version: 1
+jobs:
+  app:
+    workdir: apps/web
+    env:
+      NODE_ENV: test
+      SHARED: from-job
+    steps:
+      - name: unit
+        image: oven/bun:1
+        env:
+          SHARED: from-step
+          EXTRA: "1"
+        run: bun test
+      - name: root-check
+        image: alpine:3.20
+        workdir: scripts
+        run: ls
+`);
+    expect(valid).toMatchObject({
+      jobs: [
+        {
+          name: "app",
+          spec: {
+            steps: [
+              {
+                env: { EXTRA: "1", NODE_ENV: "test", SHARED: "from-step" },
+                name: "unit",
+                workdir: "apps/web",
+              },
+              {
+                env: { NODE_ENV: "test", SHARED: "from-job" },
+                name: "root-check",
+                workdir: "scripts",
+              },
+            ],
+          },
+        },
+      ],
+      ok: true,
+    });
+
+    expect(
+      errorOf(
+        pipeline({
+          a: {
+            env: { UMBRA_TOKEN: "nope" },
+            steps,
+          },
+        }),
+      ),
+    ).toContain("reserved");
+    expect(
+      errorOf(
+        pipeline({
+          a: {
+            steps: [{ image: "alpine", name: "s", run: "true", workdir: "../etc" }],
+          },
+        }),
+      ),
+    ).toContain("workspace");
+  });
+
   test.each([
     ["broken YAML", "jobs: [", "Invalid YAML"],
     [

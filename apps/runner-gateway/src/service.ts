@@ -19,6 +19,7 @@ import {
   type Keyring,
   LEASE_SECONDS,
   loadJobPayload,
+  markRunnerOffline,
   recordAttemptLogUri,
   registerRunner,
   renewLease,
@@ -43,6 +44,7 @@ import {
   Provider,
   RegisterRunnerResponseSchema,
   ReportJobResultResponseSchema,
+  ReportOfflineResponseSchema,
   type RunnerService,
   TrustLevel,
 } from "@libs/proto";
@@ -235,9 +237,11 @@ export const createRunnerService = (
       secrets: payload.secrets,
       steps: job.spec.steps.map((step) =>
         create(JobStepSchema, {
+          env: step.env ?? {},
           image: step.image,
           name: step.name,
           run: step.run,
+          workdir: step.workdir ?? "",
         }),
       ),
       timeoutSeconds: job.timeoutSeconds,
@@ -561,6 +565,13 @@ export const createRunnerService = (
       }
 
       return create(ReportJobResultResponseSchema, { accepted: true });
+    },
+
+    async reportOffline(_req, ctx) {
+      const runner = await requireRunner(ctx);
+      const ok = await markRunnerOffline(db, runner.id);
+      logger.info({ runner_id: runner.id }, "Runner reported graceful offline");
+      return create(ReportOfflineResponseSchema, { ok });
     },
   };
 };

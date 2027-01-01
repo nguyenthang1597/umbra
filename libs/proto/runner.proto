@@ -75,6 +75,8 @@ message JobStep {
   string name = 1;
   string image = 2;
   string run = 3;
+  map<string, string> env = 4;
+  string workdir = 5;
 }
 
 message BuildCacheConfig {
@@ -160,6 +162,12 @@ message ReportJobResultResponse {
   bool accepted = 1;
 }
 
+message ReportOfflineRequest {}
+
+message ReportOfflineResponse {
+  bool ok = 1;
+}
+
 service RunnerService {
   rpc RegisterRunner(RegisterRunnerRequest) returns (RegisterRunnerResponse);
   rpc ClaimJob(ClaimJobRequest) returns (ClaimJobResponse);
@@ -167,4 +175,5 @@ service RunnerService {
   rpc AppendLog(AppendLogRequest) returns (AppendLogResponse);
   rpc CreateArtifactUpload(CreateArtifactUploadRequest) returns (CreateArtifactUploadResponse);
   rpc ReportJobResult(ReportJobResultRequest) returns (ReportJobResultResponse);
+  rpc ReportOffline(ReportOfflineRequest) returns (ReportOfflineResponse);
 }

@@ -48,6 +48,9 @@ const (
 	// RunnerServiceReportJobResultProcedure is the fully-qualified name of the RunnerService's
 	// ReportJobResult RPC.
 	RunnerServiceReportJobResultProcedure = "/umbra.runner.v1.RunnerService/ReportJobResult"
+	// RunnerServiceReportOfflineProcedure is the fully-qualified name of the RunnerService's
+	// ReportOffline RPC.
+	RunnerServiceReportOfflineProcedure = "/umbra.runner.v1.RunnerService/ReportOffline"
 )
 
 // RunnerServiceClient is a client for the umbra.runner.v1.RunnerService service.
@@ -58,6 +61,7 @@ type RunnerServiceClient interface {
 	AppendLog(context.Context, *connect.Request[runnerv1.AppendLogRequest]) (*connect.Response[runnerv1.AppendLogResponse], error)
 	CreateArtifactUpload(context.Context, *connect.Request[runnerv1.CreateArtifactUploadRequest]) (*connect.Response[runnerv1.CreateArtifactUploadResponse], error)
 	ReportJobResult(context.Context, *connect.Request[runnerv1.ReportJobResultRequest]) (*connect.Response[runnerv1.ReportJobResultResponse], error)
+	ReportOffline(context.Context, *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error)
 }
 
 // NewRunnerServiceClient constructs a client for the umbra.runner.v1.RunnerService service. By
@@ -107,6 +111,12 @@ func NewRunnerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(runnerServiceMethods.ByName("ReportJobResult")),
 			connect.WithClientOptions(opts...),
 		),
+		reportOffline: connect.NewClient[runnerv1.ReportOfflineRequest, runnerv1.ReportOfflineResponse](
+			httpClient,
+			baseURL+RunnerServiceReportOfflineProcedure,
+			connect.WithSchema(runnerServiceMethods.ByName("ReportOffline")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -118,6 +128,7 @@ type runnerServiceClient struct {
 	appendLog            *connect.Client[runnerv1.AppendLogRequest, runnerv1.AppendLogResponse]
 	createArtifactUpload *connect.Client[runnerv1.CreateArtifactUploadRequest, runnerv1.CreateArtifactUploadResponse]
 	reportJobResult      *connect.Client[runnerv1.ReportJobResultRequest, runnerv1.ReportJobResultResponse]
+	reportOffline        *connect.Client[runnerv1.ReportOfflineRequest, runnerv1.ReportOfflineResponse]
 }
 
 // RegisterRunner calls umbra.runner.v1.RunnerService.RegisterRunner.
@@ -150,6 +161,11 @@ func (c *runnerServiceClient) ReportJobResult(ctx context.Context, req *connect.
 	return c.reportJobResult.CallUnary(ctx, req)
 }
 
+// ReportOffline calls umbra.runner.v1.RunnerService.ReportOffline.
+func (c *runnerServiceClient) ReportOffline(ctx context.Context, req *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error) {
+	return c.reportOffline.CallUnary(ctx, req)
+}
+
 // RunnerServiceHandler is an implementation of the umbra.runner.v1.RunnerService service.
 type RunnerServiceHandler interface {
 	RegisterRunner(context.Context, *connect.Request[runnerv1.RegisterRunnerRequest]) (*connect.Response[runnerv1.RegisterRunnerResponse], error)
@@ -158,6 +174,7 @@ type RunnerServiceHandler interface {
 	AppendLog(context.Context, *connect.Request[runnerv1.AppendLogRequest]) (*connect.Response[runnerv1.AppendLogResponse], error)
 	CreateArtifactUpload(context.Context, *connect.Request[runnerv1.CreateArtifactUploadRequest]) (*connect.Response[runnerv1.CreateArtifactUploadResponse], error)
 	ReportJobResult(context.Context, *connect.Request[runnerv1.ReportJobResultRequest]) (*connect.Response[runnerv1.ReportJobResultResponse], error)
+	ReportOffline(context.Context, *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error)
 }
 
 // NewRunnerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -203,6 +220,12 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(runnerServiceMethods.ByName("ReportJobResult")),
 		connect.WithHandlerOptions(opts...),
 	)
+	runnerServiceReportOfflineHandler := connect.NewUnaryHandler(
+		RunnerServiceReportOfflineProcedure,
+		svc.ReportOffline,
+		connect.WithSchema(runnerServiceMethods.ByName("ReportOffline")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/umbra.runner.v1.RunnerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case RunnerServiceRegisterRunnerProcedure:
@@ -217,6 +240,8 @@ func NewRunnerServiceHandler(svc RunnerServiceHandler, opts ...connect.HandlerOp
 			runnerServiceCreateArtifactUploadHandler.ServeHTTP(w, r)
 		case RunnerServiceReportJobResultProcedure:
 			runnerServiceReportJobResultHandler.ServeHTTP(w, r)
+		case RunnerServiceReportOfflineProcedure:
+			runnerServiceReportOfflineHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -248,4 +273,8 @@ func (UnimplementedRunnerServiceHandler) CreateArtifactUpload(context.Context, *
 
 func (UnimplementedRunnerServiceHandler) ReportJobResult(context.Context, *connect.Request[runnerv1.ReportJobResultRequest]) (*connect.Response[runnerv1.ReportJobResultResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("umbra.runner.v1.RunnerService.ReportJobResult is not implemented"))
+}
+
+func (UnimplementedRunnerServiceHandler) ReportOffline(context.Context, *connect.Request[runnerv1.ReportOfflineRequest]) (*connect.Response[runnerv1.ReportOfflineResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("umbra.runner.v1.RunnerService.ReportOffline is not implemented"))
 }

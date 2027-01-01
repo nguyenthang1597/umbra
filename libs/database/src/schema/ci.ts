@@ -61,7 +61,13 @@ export const runnerStatus = pgEnum("runner_status", [
 ]);
 
 export interface JobSpec {
-  steps: { name: string; image: string; run: string }[];
+  steps: {
+    name: string;
+    image: string;
+    run: string;
+    env?: Record<string, string>;
+    workdir?: string;
+  }[];
   secrets: string[];
   artifactPaths: string[];
 }

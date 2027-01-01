@@ -10,7 +10,7 @@ const MAX_JOBS = 100;
 
 const jobName = z.string().regex(/^[A-Za-z0-9][\w-]{0,63}$/);
 
-const artifactPath = z
+const relativeWorkspacePath = z
   .string()
   .min(1)
   .max(512)
@@ -19,16 +19,32 @@ const artifactPath = z
     "must stay inside the workspace",
   );
 
+const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+
+const envMap = z
+  .record(envName, z.string().max(4096))
+  .refine(
+    (obj) =>
+      Object.keys(obj).every(
+        (key) => !key.startsWith("UMBRA_") && !key.startsWith("DOCKER_"),
+      ),
+    "cannot override reserved UMBRA_* or DOCKER_* variables",
+  )
+  .refine((obj) => Object.keys(obj).length <= 64, "at most 64 env entries");
+
 const step = z.strictObject({
+  env: envMap.optional(),
   image: z.string().max(255).regex(/^\S+$/),
   name: z.string().min(1).max(100),
   run: z.string().min(1),
+  workdir: relativeWorkspacePath.optional(),
 });
 
 const job = z.strictObject({
   artifacts: z
-    .strictObject({ paths: z.array(artifactPath).max(100) })
+    .strictObject({ paths: z.array(relativeWorkspacePath).max(100) })
     .optional(),
+  env: envMap.optional(),
   needs: z.array(jobName).max(MAX_JOBS).default([]),
   runs_on: z
     .array(
@@ -49,6 +65,7 @@ const job = z.strictObject({
     .positive()
     .max(24 * 60)
     .optional(),
+  workdir: relativeWorkspacePath.optional(),
 });
 
 const pipelineFile = z.strictObject({
@@ -110,7 +127,18 @@ export const parsePipelineFile = (source: string): ParseResult => {
     spec: {
       artifactPaths: value.artifacts?.paths ?? [],
       secrets: [...new Set(value.secrets)],
-      steps: value.steps,
+      steps: value.steps.map((item) => {
+        const mergedEnv = { ...value.env, ...item.env };
+        const hasEnv = Object.keys(mergedEnv).length > 0;
+        const workdir = item.workdir ?? value.workdir;
+        return {
+          ...(hasEnv ? { env: mergedEnv } : {}),
+          image: item.image,
+          name: item.name,
+          run: item.run,
+          ...(workdir ? { workdir } : {}),
+        };
+      }),
     },
     timeoutSeconds: value.timeout_minutes && value.timeout_minutes * 60,
   }));

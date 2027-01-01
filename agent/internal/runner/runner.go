@@ -184,6 +184,20 @@ func (a *Agent) Run(ctx context.Context) error {
 		cancelLoop(ErrShutdown)
 	}()
 
+	// Notify gateway immediately on clean shutdown so dashboard flips to OFFLINE without waiting for stale timeout.
+	defer func() {
+		if a.Config.Once || caps.IsOneShot {
+			return
+		}
+		offCtx, offCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer offCancel()
+		if _, err := rpc.ReportOffline(offCtx, connect.NewRequest(&runnerv1.ReportOfflineRequest{})); err != nil {
+			a.Logger.Debug("failed to report offline on shutdown", "err", err)
+		} else {
+			a.Logger.Info("reported runner offline to gateway")
+		}
+	}()
+
 	// EC2 Spot interruption watcher.
 	if caps.Provider == runnerv1.Provider_PROVIDER_EC2 {
 		watcher := &spot.Watcher{IMDSURL: a.Config.IMDSURL}

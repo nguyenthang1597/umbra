@@ -25,6 +25,7 @@ type fakeGateway struct {
 	claimed         bool
 	failHeartbeats  bool
 	cancelHeartbeat bool
+	offlineCalls    atomic.Int32
 	reports         []*runnerv1.ReportJobResultRequest
 }
 
@@ -97,6 +98,14 @@ func (g *fakeGateway) ReportJobResult(
 	defer g.mu.Unlock()
 	g.reports = append(g.reports, req.Msg)
 	return connect.NewResponse(&runnerv1.ReportJobResultResponse{Accepted: true}), nil
+}
+
+func (g *fakeGateway) ReportOffline(
+	_ context.Context,
+	_ *connect.Request[runnerv1.ReportOfflineRequest],
+) (*connect.Response[runnerv1.ReportOfflineResponse], error) {
+	g.offlineCalls.Add(1)
+	return connect.NewResponse(&runnerv1.ReportOfflineResponse{Ok: true}), nil
 }
 
 type blockingExecutor struct {
@@ -194,5 +203,42 @@ func TestAgentCancelsJobAndReportsCanceledOnSignal(t *testing.T) {
 	defer gw.mu.Unlock()
 	if len(gw.reports) != 1 || gw.reports[0].Outcome != runnerv1.JobOutcome_JOB_OUTCOME_CANCELED {
 		t.Fatalf("expected CANCELED report, got %+v", gw.reports)
+	}
+}
+
+func TestAgentReportsOfflineOnGracefulShutdown(t *testing.T) {
+	gw := &fakeGateway{claimed: true}
+	mux := http.NewServeMux()
+	mux.Handle(runnerv1connect.NewRunnerServiceHandler(gw))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	cfg := config.DefaultConfig()
+	cfg.GatewayURL = srv.URL
+	cfg.RegistrationToken = "umbra_reg_test"
+	cfg.Once = false
+	cfg.StateFile = ""
+
+	agent := &Agent{
+		Config:            cfg,
+		HeartbeatInterval: 40 * time.Millisecond,
+		SelfAbortTimeout:  2 * time.Second,
+		ExecutorOverride:  &blockingExecutor{},
+		CapsOverride: &discovery.Capabilities{
+			OS:            "linux",
+			Arch:          "amd64",
+			Provider:      runnerv1.Provider_PROVIDER_VPS,
+			IsolationTier: runnerv1.IsolationTier_ISOLATION_TIER_DIND_ROOTLESS,
+			IsOneShot:     false,
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	defer cancel()
+	if err := agent.Run(ctx); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if gw.offlineCalls.Load() != 1 {
+		t.Fatalf("expected 1 ReportOffline call on graceful shutdown, got %d", gw.offlineCalls.Load())
 	}
 }

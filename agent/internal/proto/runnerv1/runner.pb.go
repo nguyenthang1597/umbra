@@ -590,6 +590,8 @@ type JobStep struct {
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Image         string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
 	Run           string                 `protobuf:"bytes,3,opt,name=run,proto3" json:"run,omitempty"`
+	Env           map[string]string      `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workdir       string                 `protobuf:"bytes,5,opt,name=workdir,proto3" json:"workdir,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -641,6 +643,20 @@ func (x *JobStep) GetImage() string {
 func (x *JobStep) GetRun() string {
 	if x != nil {
 		return x.Run
+	}
+	return ""
+}
+
+func (x *JobStep) GetEnv() map[string]string {
+	if x != nil {
+		return x.Env
+	}
+	return nil
+}
+
+func (x *JobStep) GetWorkdir() string {
+	if x != nil {
+		return x.Workdir
 	}
 	return ""
 }
@@ -1441,6 +1457,86 @@ func (x *ReportJobResultResponse) GetAccepted() bool {
 	return false
 }
 
+type ReportOfflineRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportOfflineRequest) Reset() {
+	*x = ReportOfflineRequest{}
+	mi := &file_runner_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportOfflineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportOfflineRequest) ProtoMessage() {}
+
+func (x *ReportOfflineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportOfflineRequest.ProtoReflect.Descriptor instead.
+func (*ReportOfflineRequest) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{16}
+}
+
+type ReportOfflineResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportOfflineResponse) Reset() {
+	*x = ReportOfflineResponse{}
+	mi := &file_runner_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportOfflineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportOfflineResponse) ProtoMessage() {}
+
+func (x *ReportOfflineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runner_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportOfflineResponse.ProtoReflect.Descriptor instead.
+func (*ReportOfflineResponse) Descriptor() ([]byte, []int) {
+	return file_runner_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ReportOfflineResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 var File_runner_proto protoreflect.FileDescriptor
 
 const file_runner_proto_rawDesc = "" +
@@ -1470,11 +1566,16 @@ const file_runner_proto_rawDesc = "" +
 	"\x1aheartbeat_interval_seconds\x18\x04 \x01(\rR\x18heartbeatIntervalSeconds\x12#\n" +
 	"\rlease_seconds\x18\x05 \x01(\rR\fleaseSeconds\"4\n" +
 	"\x0fClaimJobRequest\x12!\n" +
-	"\fwait_seconds\x18\x01 \x01(\rR\vwaitSeconds\"E\n" +
+	"\fwait_seconds\x18\x01 \x01(\rR\vwaitSeconds\"\xcc\x01\n" +
 	"\aJobStep\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x10\n" +
-	"\x03run\x18\x03 \x01(\tR\x03run\"\xa3\x01\n" +
+	"\x03run\x18\x03 \x01(\tR\x03run\x123\n" +
+	"\x03env\x18\x04 \x03(\v2!.umbra.runner.v1.JobStep.EnvEntryR\x03env\x12\x18\n" +
+	"\aworkdir\x18\x05 \x01(\tR\aworkdir\x1a6\n" +
+	"\bEnvEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa3\x01\n" +
 	"\x10BuildCacheConfig\x12!\n" +
 	"\fregistry_url\x18\x01 \x01(\tR\vregistryUrl\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12+\n" +
@@ -1548,7 +1649,10 @@ const file_runner_proto_rawDesc = "" +
 	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12%\n" +
 	"\x0efailure_reason\x18\x05 \x01(\tR\rfailureReason\"5\n" +
 	"\x17ReportJobResultResponse\x12\x1a\n" +
-	"\baccepted\x18\x01 \x01(\bR\baccepted*\\\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\"\x16\n" +
+	"\x14ReportOfflineRequest\"'\n" +
+	"\x15ReportOfflineResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok*\\\n" +
 	"\bProvider\x12\x18\n" +
 	"\x14PROVIDER_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0ePROVIDER_LOCAL\x10\x01\x12\x10\n" +
@@ -1575,14 +1679,15 @@ const file_runner_proto_rawDesc = "" +
 	"\x15JOB_OUTCOME_SUCCEEDED\x10\x01\x12\x16\n" +
 	"\x12JOB_OUTCOME_FAILED\x10\x02\x12\x18\n" +
 	"\x14JOB_OUTCOME_CANCELED\x10\x03\x12&\n" +
-	"\"JOB_OUTCOME_INFRASTRUCTURE_FAILURE\x10\x042\xc6\x04\n" +
+	"\"JOB_OUTCOME_INFRASTRUCTURE_FAILURE\x10\x042\xa6\x05\n" +
 	"\rRunnerService\x12a\n" +
 	"\x0eRegisterRunner\x12&.umbra.runner.v1.RegisterRunnerRequest\x1a'.umbra.runner.v1.RegisterRunnerResponse\x12O\n" +
 	"\bClaimJob\x12 .umbra.runner.v1.ClaimJobRequest\x1a!.umbra.runner.v1.ClaimJobResponse\x12R\n" +
 	"\tHeartbeat\x12!.umbra.runner.v1.HeartbeatRequest\x1a\".umbra.runner.v1.HeartbeatResponse\x12R\n" +
 	"\tAppendLog\x12!.umbra.runner.v1.AppendLogRequest\x1a\".umbra.runner.v1.AppendLogResponse\x12s\n" +
 	"\x14CreateArtifactUpload\x12,.umbra.runner.v1.CreateArtifactUploadRequest\x1a-.umbra.runner.v1.CreateArtifactUploadResponse\x12d\n" +
-	"\x0fReportJobResult\x12'.umbra.runner.v1.ReportJobResultRequest\x1a(.umbra.runner.v1.ReportJobResultResponseB.Z,umbra/agent/internal/proto/runnerv1;runnerv1b\x06proto3"
+	"\x0fReportJobResult\x12'.umbra.runner.v1.ReportJobResultRequest\x1a(.umbra.runner.v1.ReportJobResultResponse\x12^\n" +
+	"\rReportOffline\x12%.umbra.runner.v1.ReportOfflineRequest\x1a&.umbra.runner.v1.ReportOfflineResponseB.Z,umbra/agent/internal/proto/runnerv1;runnerv1b\x06proto3"
 
 var (
 	file_runner_proto_rawDescOnce sync.Once
@@ -1597,7 +1702,7 @@ func file_runner_proto_rawDescGZIP() []byte {
 }
 
 var file_runner_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_runner_proto_goTypes = []any{
 	(Provider)(0),                        // 0: umbra.runner.v1.Provider
 	(IsolationTier)(0),                   // 1: umbra.runner.v1.IsolationTier
@@ -1620,37 +1725,43 @@ var file_runner_proto_goTypes = []any{
 	(*CreateArtifactUploadResponse)(nil), // 18: umbra.runner.v1.CreateArtifactUploadResponse
 	(*ReportJobResultRequest)(nil),       // 19: umbra.runner.v1.ReportJobResultRequest
 	(*ReportJobResultResponse)(nil),      // 20: umbra.runner.v1.ReportJobResultResponse
-	nil,                                  // 21: umbra.runner.v1.JobAssignment.SecretsEntry
+	(*ReportOfflineRequest)(nil),         // 21: umbra.runner.v1.ReportOfflineRequest
+	(*ReportOfflineResponse)(nil),        // 22: umbra.runner.v1.ReportOfflineResponse
+	nil,                                  // 23: umbra.runner.v1.JobStep.EnvEntry
+	nil,                                  // 24: umbra.runner.v1.JobAssignment.SecretsEntry
 }
 var file_runner_proto_depIdxs = []int32{
 	0,  // 0: umbra.runner.v1.RegisterRunnerRequest.provider:type_name -> umbra.runner.v1.Provider
 	1,  // 1: umbra.runner.v1.RegisterRunnerRequest.isolation_tier:type_name -> umbra.runner.v1.IsolationTier
 	5,  // 2: umbra.runner.v1.RegisterRunnerRequest.host:type_name -> umbra.runner.v1.HostInfo
-	2,  // 3: umbra.runner.v1.JobAssignment.trust:type_name -> umbra.runner.v1.TrustLevel
-	9,  // 4: umbra.runner.v1.JobAssignment.steps:type_name -> umbra.runner.v1.JobStep
-	21, // 5: umbra.runner.v1.JobAssignment.secrets:type_name -> umbra.runner.v1.JobAssignment.SecretsEntry
-	10, // 6: umbra.runner.v1.JobAssignment.cache:type_name -> umbra.runner.v1.BuildCacheConfig
-	11, // 7: umbra.runner.v1.ClaimJobResponse.job:type_name -> umbra.runner.v1.JobAssignment
-	3,  // 8: umbra.runner.v1.HeartbeatResponse.action:type_name -> umbra.runner.v1.LeaseAction
-	3,  // 9: umbra.runner.v1.AppendLogResponse.action:type_name -> umbra.runner.v1.LeaseAction
-	4,  // 10: umbra.runner.v1.ReportJobResultRequest.outcome:type_name -> umbra.runner.v1.JobOutcome
-	6,  // 11: umbra.runner.v1.RunnerService.RegisterRunner:input_type -> umbra.runner.v1.RegisterRunnerRequest
-	8,  // 12: umbra.runner.v1.RunnerService.ClaimJob:input_type -> umbra.runner.v1.ClaimJobRequest
-	13, // 13: umbra.runner.v1.RunnerService.Heartbeat:input_type -> umbra.runner.v1.HeartbeatRequest
-	15, // 14: umbra.runner.v1.RunnerService.AppendLog:input_type -> umbra.runner.v1.AppendLogRequest
-	17, // 15: umbra.runner.v1.RunnerService.CreateArtifactUpload:input_type -> umbra.runner.v1.CreateArtifactUploadRequest
-	19, // 16: umbra.runner.v1.RunnerService.ReportJobResult:input_type -> umbra.runner.v1.ReportJobResultRequest
-	7,  // 17: umbra.runner.v1.RunnerService.RegisterRunner:output_type -> umbra.runner.v1.RegisterRunnerResponse
-	12, // 18: umbra.runner.v1.RunnerService.ClaimJob:output_type -> umbra.runner.v1.ClaimJobResponse
-	14, // 19: umbra.runner.v1.RunnerService.Heartbeat:output_type -> umbra.runner.v1.HeartbeatResponse
-	16, // 20: umbra.runner.v1.RunnerService.AppendLog:output_type -> umbra.runner.v1.AppendLogResponse
-	18, // 21: umbra.runner.v1.RunnerService.CreateArtifactUpload:output_type -> umbra.runner.v1.CreateArtifactUploadResponse
-	20, // 22: umbra.runner.v1.RunnerService.ReportJobResult:output_type -> umbra.runner.v1.ReportJobResultResponse
-	17, // [17:23] is the sub-list for method output_type
-	11, // [11:17] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	23, // 3: umbra.runner.v1.JobStep.env:type_name -> umbra.runner.v1.JobStep.EnvEntry
+	2,  // 4: umbra.runner.v1.JobAssignment.trust:type_name -> umbra.runner.v1.TrustLevel
+	9,  // 5: umbra.runner.v1.JobAssignment.steps:type_name -> umbra.runner.v1.JobStep
+	24, // 6: umbra.runner.v1.JobAssignment.secrets:type_name -> umbra.runner.v1.JobAssignment.SecretsEntry
+	10, // 7: umbra.runner.v1.JobAssignment.cache:type_name -> umbra.runner.v1.BuildCacheConfig
+	11, // 8: umbra.runner.v1.ClaimJobResponse.job:type_name -> umbra.runner.v1.JobAssignment
+	3,  // 9: umbra.runner.v1.HeartbeatResponse.action:type_name -> umbra.runner.v1.LeaseAction
+	3,  // 10: umbra.runner.v1.AppendLogResponse.action:type_name -> umbra.runner.v1.LeaseAction
+	4,  // 11: umbra.runner.v1.ReportJobResultRequest.outcome:type_name -> umbra.runner.v1.JobOutcome
+	6,  // 12: umbra.runner.v1.RunnerService.RegisterRunner:input_type -> umbra.runner.v1.RegisterRunnerRequest
+	8,  // 13: umbra.runner.v1.RunnerService.ClaimJob:input_type -> umbra.runner.v1.ClaimJobRequest
+	13, // 14: umbra.runner.v1.RunnerService.Heartbeat:input_type -> umbra.runner.v1.HeartbeatRequest
+	15, // 15: umbra.runner.v1.RunnerService.AppendLog:input_type -> umbra.runner.v1.AppendLogRequest
+	17, // 16: umbra.runner.v1.RunnerService.CreateArtifactUpload:input_type -> umbra.runner.v1.CreateArtifactUploadRequest
+	19, // 17: umbra.runner.v1.RunnerService.ReportJobResult:input_type -> umbra.runner.v1.ReportJobResultRequest
+	21, // 18: umbra.runner.v1.RunnerService.ReportOffline:input_type -> umbra.runner.v1.ReportOfflineRequest
+	7,  // 19: umbra.runner.v1.RunnerService.RegisterRunner:output_type -> umbra.runner.v1.RegisterRunnerResponse
+	12, // 20: umbra.runner.v1.RunnerService.ClaimJob:output_type -> umbra.runner.v1.ClaimJobResponse
+	14, // 21: umbra.runner.v1.RunnerService.Heartbeat:output_type -> umbra.runner.v1.HeartbeatResponse
+	16, // 22: umbra.runner.v1.RunnerService.AppendLog:output_type -> umbra.runner.v1.AppendLogResponse
+	18, // 23: umbra.runner.v1.RunnerService.CreateArtifactUpload:output_type -> umbra.runner.v1.CreateArtifactUploadResponse
+	20, // 24: umbra.runner.v1.RunnerService.ReportJobResult:output_type -> umbra.runner.v1.ReportJobResultResponse
+	22, // 25: umbra.runner.v1.RunnerService.ReportOffline:output_type -> umbra.runner.v1.ReportOfflineResponse
+	19, // [19:26] is the sub-list for method output_type
+	12, // [12:19] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_runner_proto_init() }
@@ -1666,7 +1777,7 @@ func file_runner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runner_proto_rawDesc), len(file_runner_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   17,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

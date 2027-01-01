@@ -56,3 +56,23 @@ func TestBuildDockerConfigTar(t *testing.T) {
 		t.Fatal("config.json not found in tar archive")
 	}
 }
+
+func TestResolveStepWorkdir(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", "/workspace"},
+		{"   ", "/workspace"},
+		{".", "/workspace"},
+		{"apps/api", "/workspace/apps/api"},
+		{"./apps/api/", "/workspace/apps/api"},
+		{"/apps/api", "/workspace/apps/api"},
+		{"../../etc/passwd", "/workspace/etc/passwd"},
+	}
+	for _, tc := range cases {
+		if got := resolveStepWorkdir(tc.in); got != tc.want {
+			t.Fatalf("resolveStepWorkdir(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

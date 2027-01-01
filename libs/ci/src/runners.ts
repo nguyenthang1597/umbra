@@ -230,6 +230,19 @@ export const touchRunnerHeartbeat = async (db: Database, runnerId: string) => {
   return Boolean(updated);
 };
 
+/** Marks a runner OFFLINE immediately on graceful shutdown. */
+export const markRunnerOffline = async (db: Database, runnerId: string) => {
+  const [updated] = await db
+    .update(runners)
+    .set({
+      status: "OFFLINE",
+      updatedAt: sql`now()`,
+    })
+    .where(and(eq(runners.id, runnerId), isNull(runners.revokedAt)))
+    .returning({ id: runners.id });
+  return Boolean(updated);
+};
+
 export const DEFAULT_RUNNER_STALE_SECONDS = 60;
 
 const staleRunnerCondition = (staleSeconds: number) =>

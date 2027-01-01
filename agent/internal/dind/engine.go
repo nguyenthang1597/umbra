@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -545,9 +546,18 @@ func (e *Engine) runStep(
 		}
 	}
 
+	for k, v := range step.Env {
+		if strings.HasPrefix(k, "UMBRA_") || strings.HasPrefix(k, "DOCKER_") {
+			continue
+		}
+		env = append(env, fmt.Sprintf("%s=%s", k, v))
+	}
+
 	for k, v := range job.Secrets {
 		env = append(env, fmt.Sprintf("%s=%s", k, v))
 	}
+
+	workDir := resolveStepWorkdir(step.Workdir)
 
 	// Step containers are NEVER privileged and receive ONLY certs-client read-only.
 	created, err := e.Docker.ContainerCreate(ctx, client.ContainerCreateOptions{
@@ -557,7 +567,7 @@ func (e *Engine) runStep(
 			Entrypoint: []string{"/bin/sh", "-ec"},
 			Cmd:        []string{step.Run},
 			Env:        env,
-			WorkingDir: "/workspace",
+			WorkingDir: workDir,
 			Labels:     r.labels,
 		},
 		HostConfig: &container.HostConfig{
@@ -714,4 +724,16 @@ func buildDockerConfigTar(registryHost, token string) []byte {
 	_, _ = tw.Write(payload)
 	_ = tw.Close()
 	return buf.Bytes()
+}
+
+func resolveStepWorkdir(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "/workspace"
+	}
+	cleaned := path.Clean("/" + trimmed)
+	if cleaned == "/" {
+		return "/workspace"
+	}
+	return path.Join("/workspace", strings.TrimPrefix(cleaned, "/"))
 }
